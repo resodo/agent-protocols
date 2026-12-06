@@ -350,6 +350,21 @@ def resolve_repo_path(root: Path, raw: str) -> ResolvedPath:
     return ResolvedPath(rel=rel, abs=absolute)
 
 
+def resolve_focus_path(root: Path, raw: str) -> Path:
+    """Focus files may live in the worktree or under its git dir (never in git status)."""
+    try:
+        return resolve_repo_path(root, raw).abs
+    except RunnerError:
+        git_dir = Path(run_git(["rev-parse", "--absolute-git-dir"], root=root).stdout.strip()).resolve()
+        candidate = Path(raw).expanduser()
+        absolute = (candidate if candidate.is_absolute() else root / candidate).resolve()
+        try:
+            absolute.relative_to(git_dir)
+        except ValueError:
+            raise RunnerError(f"path escapes worktree: {raw}") from None
+        return absolute
+
+
 def read_text(path: Path, *, required: bool = True) -> str:
     if not path.exists():
         if required:
@@ -622,7 +637,15 @@ def git_snapshot(root: Path) -> GitSnapshot:
 
 def require_clean(snapshot: GitSnapshot) -> None:
     if snapshot.status.strip():
-        raise RunnerError("worktree must be clean before running structured review")
+        paths = [line for line in snapshot.status.splitlines() if line.strip()]
+        shown = "\n".join(f"  {line}" for line in paths[:20])
+        more = f"\n  ... and {len(paths) - 20} more" if len(paths) > 20 else ""
+        raise RunnerError(
+            "worktree must be clean before running structured review; untracked or modified paths:\n"
+            f"{shown}{more}\n"
+            "Fix: commit or remove them; for a long focus pass --focus inline or put the focus file under "
+            "the git dir (`git rev-parse --git-dir`), which git status does not show."
+        )
 
 
 def changed_during_review(before: GitSnapshot, after: GitSnapshot) -> list[str]:
@@ -1646,7 +1669,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--artifact", action="append", required=True)
     focus = parser.add_mutually_exclusive_group(required=True)
     focus.add_argument("--focus")
-    focus.add_argument("--focus-file", help="file holding the focus text; must be inside --worktree (else: path escapes worktree)")
+    focus.add_argument("--focus-file", help="file holding the focus text; must be inside --worktree or under its git dir (`git rev-parse --git-dir`) (else: path escapes worktree)")
     parser.add_argument("--thread-file")
     parser.add_argument("--topic")
     parser.add_argument(
@@ -1691,7 +1714,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 def config_from_args(args: argparse.Namespace, env: Mapping[str, str] | None = None) -> RunConfig:
     protocol_dir = resolve_protocol_dir(args.protocol_dir)
     worktree = resolve_worktree(args.worktree)
-    focus = args.focus if args.focus else read_text(resolve_repo_path(worktree, args.focus_file).abs)
+    focus = args.focus if args.focus else read_text(resolve_focus_path(worktree, args.focus_file))
     artifacts = tuple(resolve_repo_path(worktree, raw) for raw in args.artifact)
     thread_file = resolve_repo_path(worktree, args.thread_file) if args.thread_file else None
     if args.mode == MODE_WRITE:
