@@ -109,9 +109,12 @@ In both modes the reviewer runs read-only and returns the review text. In
 thread file's `Review Threads` section and creates the `structured-review:`
 commit, so the append-only thread contract holds by construction.
 
-`--artifact`, `--thread-file`, and `--focus-file` accept only paths inside
-`--worktree`; any other path fails with `path escapes worktree`. Write a long
-focus to a file inside the worktree, or pass it inline with `--focus`.
+`--artifact` and `--thread-file` accept only paths inside `--worktree`;
+`--focus-file` also accepts a path under the worktree's git dir
+(`git rev-parse --git-dir`). Any other path fails with `path escapes worktree`.
+The run requires a clean `git status`, so an untracked focus file inside the
+worktree makes it fail. Pass a long focus inline with `--focus`, or put the
+file under the git dir, which `git status` does not show.
 
 Use `print-review` when appending review threads would pollute a durable
 reference artifact, such as a published doc, skill, protocol overlay, or other

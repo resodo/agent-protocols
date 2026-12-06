@@ -230,6 +230,35 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(csr.RunnerError, "path escapes worktree"):
             csr.config_from_args(args, env={})
 
+    def test_focus_file_under_git_dir_is_accepted(self) -> None:
+        repo = self.init_target_repo()
+        protocol = self.init_protocol_dir()
+        git_dir = Path(run_git(repo, "rev-parse", "--absolute-git-dir").strip())
+        focus_file = git_dir / "focus.md"
+        focus_file.write_text("Long focus text.", encoding="utf-8")
+        args = csr.parse_args(
+            [
+                "--protocol-dir", str(protocol), "--worktree", str(repo),
+                "--mode", csr.MODE_PRINT, "--type", "impl-plan",
+                "--artifact", "docs/plan.md", "--review-tier", "normal",
+                "--focus-file", str(focus_file),
+            ]
+        )
+        config = csr.config_from_args(args, env={})
+        self.assertEqual(config.focus, "Long focus text.")
+        self.assertEqual(run_git(repo, "status", "--porcelain").strip(), "")
+
+    def test_dirty_error_lists_paths_and_fix(self) -> None:
+        repo = self.init_target_repo()
+        (repo / "focus.md").write_text("x", encoding="utf-8")
+        with self.assertRaises(csr.RunnerError) as ctx:
+            csr.require_clean(csr.git_snapshot(repo))
+        msg = str(ctx.exception)
+        self.assertIn("worktree must be clean", msg)
+        self.assertIn("focus.md", msg)
+        self.assertIn("--focus", msg)
+        self.assertIn("git dir", msg)
+
     def test_multiple_artifacts_are_preserved_in_prompt(self) -> None:
         repo = self.init_target_repo()
         protocol = self.init_protocol_dir()
