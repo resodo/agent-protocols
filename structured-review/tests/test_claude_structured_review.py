@@ -231,9 +231,15 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
             csr.config_from_args(args, env={})
 
     def test_focus_file_under_git_dir_is_accepted(self) -> None:
-        repo = self.init_target_repo()
+        main_repo = self.init_target_repo()
         protocol = self.init_protocol_dir()
+        # Linked worktree: its git dir lives outside the worktree, so the old
+        # resolver (worktree-only) would reject a focus file placed there.
+        repo = self.root / "linked-wt"
+        run_git(main_repo, "worktree", "add", "-q", "-b", "focus-wt", str(repo))
+        repo = repo.resolve()
         git_dir = Path(run_git(repo, "rev-parse", "--absolute-git-dir").strip())
+        self.assertNotIn(repo, git_dir.parents)
         focus_file = git_dir / "focus.md"
         focus_file.write_text("Long focus text.", encoding="utf-8")
         args = csr.parse_args(
