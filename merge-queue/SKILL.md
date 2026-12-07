@@ -58,8 +58,9 @@ its result (merged at which head, or stopped and why) in the same place.
    and every item the overlay's gated command lists (in a repo that wires the
    docs check, `docs_check.py gated --log <run log>`). Each listed item needs
    its answer in the queue entry (the human's dated words or the ledger entry);
-   a scope-review record missing from the runner's log goes back to the
-   author.
+   a scope-review `ask` also needs its `answer.md` (`scope-review`, Answering
+   An Ask), which the scope check enforces; a scope-review record missing from
+   the runner's log goes back to the author.
 4. Run the related tests and light checks locally; read the full result
    (count, failures, exit code), never only the tail.
 5. Run the expensive CI once, right before merging, with the overlay's

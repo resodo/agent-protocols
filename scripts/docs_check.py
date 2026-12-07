@@ -36,7 +36,8 @@ Subcommands:
   rule-ids             no rule id at base is missing now, unless `Rules-removed:` says so
   rules-read           the commit messages account for every [review] rule on the touched paths
   numbers              ratchet numbers do not exceed their value at base, unless `Raises:` says so
-  scope                a change that hits a trigger carries a matching scope-review record
+  scope                a change that hits a trigger carries a matching scope-review record;
+                       an `ask` record needs answer.md next to it (scope-review, Answering An Ask)
   gated [--log FILE]   what the merge agent must stop on, and whose answer it needs
                        (log default: SCOPE_REVIEW_LOG, then scope_review.log in the config);
                        a decision-boundary or ledger path ending in `/` covers the files under
@@ -659,6 +660,8 @@ def cmd_scope(repo: Repo) -> int:
         if verdict == "cut":
             bad.append(f"{rec}: verdict is `cut`. Take the listed parts out of the proposal and run the review again; "
                        "only `go`, or `ask` with an answer, can merge.")
+        elif verdict == "ask":
+            bad.extend(answer_problems(repo, rec, text))
         elif verdict == "no":
             bad.append(f"{rec}: verdict is `no`; this change does not merge.")
         elif verdict not in VERDICTS:
@@ -675,11 +678,57 @@ def cmd_scope(repo: Repo) -> int:
     if bad:
         return emit(bad, "")
     if asks:
-        print(f"scope: record present, verdict `ask` ({asks[0]}). The check passes; the merge agent stops until "
-              "the question is answered.")
+        print(f"scope: record present, verdict `ask` ({asks[0]}), answered in {ANSWER_FILE} next to it. The merge "
+              "agent checks the answer (a cited ledger entry right before merging).")
     else:
         print(f"scope: ok ({len(hits)} trigger(s), record {recs[0][0]})")
     return 0
+
+
+ANSWER_FILE = "answer.md"
+
+
+def read_answer(path: Path) -> tuple[dict[str, str], str] | None:
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
+    if not m:
+        return {}, text
+    return dict(re.findall(r"^(\w+): *(.*?)\s*$", m[1], re.M)), m[2]
+
+
+def sys_conflicts(repo: Repo, text: str) -> list[str]:
+    return [c for c in re.findall(rf"^- ({RULE_ID}): conflict", text, re.M)
+            if c.startswith(repo.cfg["system_prefix"] + ".")]
+
+
+def answer_problems(repo: Repo, rec: str, text: str) -> list[str]:
+    """An `ask` merges only with an answer recorded next to the record (scope-review, Answering An Ask)."""
+    path = (repo.root / rec).with_name(ANSWER_FILE)
+    rel = str(PurePosixPath(rec).with_name(ANSWER_FILE))
+    found = read_answer(path)
+    if found is None:
+        return [f"{rec}: verdict is `ask`; it merges only after the question is answered. Record the answer in "
+                f"{rel} (scope-review, Answering An Ask) and commit it."]
+    head, body = found
+    bad = []
+    if head.get("record_sha") != sha12(text.encode("utf-8")):
+        bad.append(f"{rel}: record_sha does not match {rec}; the answer is for another review. Answer this one.")
+    who = head.get("answered_by")
+    if who not in ("human", "master"):
+        bad.append(f"{rel}: answered_by is `{who}`; it is `human` or `master`")
+    elif who == "master" and sys_conflicts(repo, text):
+        bad.append(f"{rel}: the review names a conflict with {', '.join(sys_conflicts(repo, text))}; "
+                   "only the human answers it (answered_by: human)")
+    elif who == "master" and not head.get("ledger", "").strip():
+        bad.append(f"{rel}: answered_by master needs `ledger: <entry id>`, the active entry that covers it")
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", head.get("on", "")):
+        bad.append(f"{rel}: `on: <YYYY-MM-DD>`, the day of the answer, is missing")
+    if not body.strip():
+        bad.append(f"{rel}: no answer text; quote the human's words and where he said them, "
+                   "or what the master decided under the entry")
+    return bad
 
 
 def cmd_gated(repo: Repo, log: str | None) -> int:
@@ -717,6 +766,14 @@ def cmd_gated(repo: Repo, log: str | None) -> int:
                 found = re.search(rf"^{label}: (.+)$", text, re.M)
                 if found and found[1].strip().lower() != "nothing":
                     items.append(f"    {label.lower()} to answer: {found[1].strip()[:150]}")
+            answer = read_answer((repo.root / rec).with_name(ANSWER_FILE))
+            if answer is None:
+                items.append(f"    no {ANSWER_FILE} next to it: not answered (the scope check fails)")
+            else:
+                a = answer[0]
+                ledger = f", ledger {a['ledger']}" if a.get("ledger") else ""
+                items.append(f"    answer recorded: {a.get('answered_by')} {a.get('on')}{ledger}; "
+                             "check it against the human's words or the ledger entry")
         if logged is not None:
             digest = sha12(text.encode("utf-8"))
             if digest not in logged:

@@ -517,8 +517,17 @@ class Scope(DocsCheckCase):
                                   "Question: do you approve a standing entry rule for new records?"])
         self.f.commit("daily registration\n\nRaises: layer_exemption_lines 3 -> 4 - the node calls the writer\n\n"
                       "Rules-read:\n- sys.R1: n/a; x\n- sys.R3: n/a; x\n")
-        self.assertIn(f"scope: record present, verdict `ask` ({rec}). The check passes; the merge agent stops "
-                      "until the question is answered.", self.ok("scope"))
+        self.assertIn(f"{rec}: verdict is `ask`; it merges only after the question is answered.", self.fails("scope"))
+        # The master may not answer a sys conflict, even under a ledger entry.
+        ans = self.f.answer("daily-registration")
+        self.f.commit("answered by the master")
+        self.assertIn(f"{ans}: the review names a conflict with sys.R2, sys.R3; only the human answers it",
+                      self.fails("scope"))
+        self.f.answer("daily-registration", who="human", ledger=None,
+                      body='"Approved, keep the exemption" (the human, chat 2026-12-07 11:04Z).')
+        self.f.commit("answered by the human")
+        self.assertIn(f"scope: record present, verdict `ask` ({rec}), answered in answer.md next to it.",
+                      self.ok("scope"))
         log = self.f.tmp / "log"
         log.write_text(sha12(self.f.read(rec).encode()) + "\n")
         out = self.ok("gated", "--log", str(log))
@@ -526,6 +535,7 @@ class Scope(DocsCheckCase):
         self.assertIn(f"{rec}: verdict ask (conflict with sys.R2, sys.R3) -> {HUMAN}", out)
         self.assertIn("      question to answer: do you approve a standing entry rule for new records?", out)
         self.assertIn("      cut to answer: the layering exemption", out)
+        self.assertIn("      answer recorded: human 2026-12-07; check it against", out)
         self.assertNotIn("not in the reviewer's run log", out)
         # The author edits the record by hand to say go: the check passes, the run log catches it.
         self.f.replace(rec, "verdict: ask", "verdict: go")
@@ -544,6 +554,34 @@ class Scope(DocsCheckCase):
         self.assertIn(f"{rec}: verdict ask (conflict with data.R1) -> {MASTER}", out)
         self.assertIn("question to answer: is the vendor order right?", out)
         self.assertNotIn("cut to answer", out)
+        self.assertIn("    no answer.md next to it: not answered (the scope check fails)", out)
+
+    def test_ask_needs_a_matching_complete_answer(self) -> None:
+        self.incident_change()
+        rec = self.f.record("ir-fix", verdict="ask", words={"data.R1": "conflict"},
+                            tail=["Owner: data.R1", "Cut: nothing", "Question: is the vendor order right?"])
+        self.f.commit("ask" + READ_ALL)
+        self.assertIn(f"{rec}: verdict is `ask`; it merges only after the question is answered. Record the answer "
+                      "in docs/agent_plans/changes/ir-fix/answer.md", self.fails("scope"))
+        ans = self.f.answer("ir-fix", ledger=None, on="today", body="")
+        self.f.commit("incomplete answer")
+        out = self.fails("scope")
+        self.assertIn(f"{ans}: answered_by master needs `ledger: <entry id>`", out)
+        self.assertIn(f"{ans}: `on: <YYYY-MM-DD>`, the day of the answer, is missing", out)
+        self.assertIn(f"{ans}: no answer text", out)
+        self.f.answer("ir-fix", who="owner")
+        self.f.commit("unknown answerer")
+        self.assertIn(f"{ans}: answered_by is `owner`; it is `human` or `master`", self.fails("scope"))
+        self.f.answer("ir-fix")
+        self.f.commit("answered under a ledger entry")
+        self.assertIn("answered in answer.md next to it", self.ok("scope"))
+        self.assertIn("answer recorded: master 2026-12-07, ledger A-7", self.ok("gated"))
+        # A new review of the same proposal makes the old answer stale.
+        self.f.record("ir-fix", verdict="ask", words={"data.R1": "conflict"},
+                      tail=["Owner: data.R1", "Cut: nothing", "Question: is the source list right?"])
+        self.f.commit("reviewed again")
+        self.assertIn(f"{ans}: record_sha does not match {rec}; the answer is for another review.",
+                      self.fails("scope"))
 
     def test_hand_written_go_record_without_log_flag(self) -> None:
         self.incident_change()
