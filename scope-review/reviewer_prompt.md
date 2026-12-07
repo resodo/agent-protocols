@@ -24,7 +24,7 @@ Is it the right fix
 
 Where it lives
 15. Which part of the system owns this? Cite a rule id below or a line of the placement questions. If you cannot cite one, the verdict is ask.
-16. After this change, is any number, definition or rule kept in two places? Which one is the source, and what produces the other?
+16. After this change, is any number, definition or rule kept in two places? Which one is the source, and what produces the other, or, where no program can produce it, which rule line names the pair and its whole-comparison check?
 17. Does any code infer what a text means (what kind of document it is, whose it is, what it is about, how much it matters) by matching words or patterns in a title, a body or a URL path, where a model should judge or a structured field should be read? Choosing a route from a URL's host or a file's format, and judging access state or fetch routing, are not such inference. Is anything left to a model that a program should compute or fetch? Does the proposal say how others who do this at scale do it, with a source?
 18. Does it conflict with any rule below? If it does: should the change bend, or the rule? Which rules must change when this is done?
 
