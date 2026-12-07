@@ -556,6 +556,18 @@ class Scope(DocsCheckCase):
         self.assertNotIn("cut to answer", out)
         self.assertIn("    no answer.md next to it: not answered (the scope check fails)", out)
 
+    def test_ask_record_without_a_trigger_still_needs_its_answer(self) -> None:
+        self.incident_change()
+        rec = self.f.record("ir-fix")
+        self.f.commit("IR fix" + READ_ALL)
+        self.f.mark_main()
+        self.f.replace(rec, "verdict: go", "verdict: ask")
+        self.f.commit("the record now says ask")
+        self.assertIn(f"{rec}: verdict is `ask`; it merges only after the question is answered.", self.fails("scope"))
+        self.f.answer("ir-fix")
+        self.f.commit("answered")
+        self.assertIn("scope: no trigger, no record needed", self.ok("scope"))
+
     def test_ask_needs_a_matching_complete_answer(self) -> None:
         self.incident_change()
         rec = self.f.record("ir-fix", verdict="ask", words={"data.R1": "conflict"},
@@ -569,6 +581,9 @@ class Scope(DocsCheckCase):
         self.assertIn(f"{ans}: answered_by master needs `ledger: <entry id>`", out)
         self.assertIn(f"{ans}: `on: <YYYY-MM-DD>`, the day of the answer, is missing", out)
         self.assertIn(f"{ans}: no answer text", out)
+        self.f.answer("ir-fix", on="2026-99-99")
+        self.f.commit("impossible date")
+        self.assertIn(f"{ans}: `on: <YYYY-MM-DD>`, the day of the answer, is missing", self.fails("scope"))
         self.f.answer("ir-fix", who="owner")
         self.f.commit("unknown answerer")
         self.assertIn(f"{ans}: answered_by is `owner`; it is `human` or `master`", self.fails("scope"))

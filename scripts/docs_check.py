@@ -58,6 +58,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -642,10 +643,12 @@ def cmd_numbers(repo: Repo) -> int:
 
 def cmd_scope(repo: Repo) -> int:
     hits = repo.triggers()
-    if not hits:
-        print("scope: no trigger, no record needed")
-        return 0
     recs = repo.records()
+    if not hits:
+        # An `ask` record in the diff still needs its answer, trigger or not.
+        unanswered = [p for rec, head, text in recs if head.get("verdict") == "ask"
+                      for p in answer_problems(repo, rec, text)]
+        return emit(unanswered, "scope: no trigger, no record needed")
     if not recs:
         print("This change needs a scope review before merge, because:")
         print("\n".join(f"  - {h}" for h in hits))
@@ -703,6 +706,13 @@ def sys_conflicts(repo: Repo, text: str) -> list[str]:
             if c.startswith(repo.cfg["system_prefix"] + ".")]
 
 
+def valid_date(text: str) -> bool:
+    try:
+        return bool(re.fullmatch(r"\d{4}-\d\d-\d\d", text)) and bool(date.fromisoformat(text))
+    except ValueError:
+        return False
+
+
 def answer_problems(repo: Repo, rec: str, text: str) -> list[str]:
     """An `ask` merges only with an answer recorded next to the record (scope-review, Answering An Ask)."""
     path = (repo.root / rec).with_name(ANSWER_FILE)
@@ -723,7 +733,7 @@ def answer_problems(repo: Repo, rec: str, text: str) -> list[str]:
                    "only the human answers it (answered_by: human)")
     elif who == "master" and not head.get("ledger", "").strip():
         bad.append(f"{rel}: answered_by master needs `ledger: <entry id>`, the active entry that covers it")
-    if not re.fullmatch(r"\d{4}-\d\d-\d\d", head.get("on", "")):
+    if not valid_date(head.get("on", "")):
         bad.append(f"{rel}: `on: <YYYY-MM-DD>`, the day of the answer, is missing")
     if not body.strip():
         bad.append(f"{rel}: no answer text; quote the human's words and where he said them, "
