@@ -755,6 +755,34 @@ class Generated(DocsCheckCase):
         self.assertIn("found 0 begin", self.fails("generated", "--block", f"OTHER.md={self.SOURCE}"))
         self.assertIn("--block reads TARGET=SOURCE", self.f.check("generated", "--block", "OTHER.md")[1])
 
+    def test_crlf_copy_fails_and_write_keeps_bytes_outside(self) -> None:
+        text = self.f.read("AGENTS.md")
+        (self.f.root / "AGENTS.md").write_bytes(text.replace("(decided 2026-12-01)\n", "(decided 2026-12-01)\r\n").encode())
+        self.assertIn("AGENTS.md:6: the block generated", self.fails("generated"))
+        (self.f.root / "AGENTS.md").write_bytes(("# Title\r\n" + text.split("\n", 1)[1]).replace(
+            "One rule.", "Old rule.").encode())
+        self.ok("generated", "--write")
+        self.assertEqual((self.f.root / "AGENTS.md").read_bytes(), ("# Title\r\n" + text.split("\n", 1)[1]).encode())
+
+    def test_marker_must_be_a_whole_line(self) -> None:
+        self.f.replace("AGENTS.md", self.BEGIN, "x " + self.BEGIN)
+        self.assertIn("found 0 begin and 1 end lines", self.fails("generated", "--write"))
+        self.f.replace("AGENTS.md", "x " + self.BEGIN, self.BEGIN)
+        self.f.replace("AGENTS.md", self.END, self.END + " x")
+        self.assertIn("found 1 begin and 0 end lines", self.fails("generated"))
+
+    def test_source_without_final_newline_fails(self) -> None:
+        self.f.write(self.SOURCE, self.BODY.rstrip("\n"))
+        self.assertIn("ends without a newline", self.fails("generated"))
+
+    def test_config_entries_must_be_strings(self) -> None:
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        cfg["generated_blocks"] = [{"target": "AGENTS.md", "source": 7}]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg) + "\n")
+        code, out = self.f.check("generated")
+        self.assertEqual(code, 2, out)
+        self.assertIn("generated_blocks is a list", out)
+
     def test_no_blocks_configured_passes(self) -> None:
         cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
         del cfg["generated_blocks"]

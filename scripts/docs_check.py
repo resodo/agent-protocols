@@ -850,7 +850,7 @@ def cmd_report(repo: Repo, rng: str) -> int:
 
 
 def generated_markers(source: str) -> tuple[str, str]:
-    return (f"<!-- generated from {source}; edit that file, then run docs_check.py generated --write -->\n",
+    return (f"<!-- generated from {source}; edit that file, then run docs_check.py generated --write -->",
             f"<!-- /generated from {source} -->")
 
 
@@ -861,7 +861,8 @@ def generated_blocks(repo: Repo, blocks: list[str] | None) -> list[tuple[str, st
             raise ConfigError("--block reads TARGET=SOURCE")
         return [(t, s) for t, s in pairs]
     specs = repo.cfg["generated_blocks"]
-    if not isinstance(specs, list) or not all(isinstance(b, dict) and b.get("target") and b.get("source") for b in specs):
+    if not isinstance(specs, list) or not all(
+            isinstance(b, dict) and all(isinstance(b.get(k), str) and b[k] for k in ("target", "source")) for b in specs):
         raise ConfigError('generated_blocks is a list of {"target": ..., "source": ...}')
     return [(b["target"], b["source"]) for b in specs]
 
@@ -875,25 +876,30 @@ def cmd_generated(repo: Repo, blocks: list[str] | None, write: bool) -> int:
             bad.append(f"{source}: the source of the generated block in {target} is not here. "
                        "Check it out (in a submodule: git submodule update --init <its directory>).")
             continue
-        body = src.read_text(encoding="utf-8")
-        body += "" if body.endswith("\n") else "\n"
-        path = repo.root / target
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        begin, end = generated_markers(source)
-        nb, ne = text.count(begin), text.count(end)
-        if nb != 1 or ne != 1 or text.index(begin) > text.index(end):
-            bad.append(f"{target}: needs one block from the line `{begin.strip()}` to the line `{end}` "
-                       f"(found {nb} begin and {ne} end lines). Put the two lines where the block goes, "
-                       "then run docs_check.py generated --write.")
+        # Bytes as they are: no newline translation, so the copy is the source byte for byte.
+        body = src.read_bytes().decode("utf-8")
+        if not body.endswith("\n"):
+            bad.append(f"{source}: ends without a newline; the end marker line could not follow it. Add one.")
             continue
-        start, stop = text.index(begin) + len(begin), text.index(end)
+        path = repo.root / target
+        text = path.read_bytes().decode("utf-8") if path.is_file() else ""
+        begin, end = generated_markers(source)
+        # Each marker is a whole line of its own.
+        starts = [m.end() + 1 for m in re.finditer(rf"^{re.escape(begin)}$", text, re.M) if text[m.end():m.end() + 1] == "\n"]
+        stops = [m.start() for m in re.finditer(rf"^{re.escape(end)}$", text, re.M)]
+        if len(starts) != 1 or len(stops) != 1 or starts[0] > stops[0]:
+            bad.append(f"{target}: needs one block from the line `{begin}` to the line `{end}`, each a line of its "
+                       f"own (found {len(starts)} begin and {len(stops)} end lines). Put the two lines where the "
+                       "block goes, then run docs_check.py generated --write.")
+            continue
+        start, stop = starts[0], stops[0]
         if text[start:stop] == body:
             continue
         if write:
-            path.write_text(text[:start] + body + text[stop:], encoding="utf-8")
+            path.write_bytes((text[:start] + body + text[stop:]).encode("utf-8"))
             written.append(target)
             continue
-        have, want = text[start:stop].splitlines(), body.splitlines()
+        have, want = text[start:stop].split("\n"), body.split("\n")
         line = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
         at = text[:start].count("\n") + line + 1
         bad.append(f"{target}:{at}: the block generated from {source} differs from that file here. "
