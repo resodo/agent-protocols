@@ -223,3 +223,13 @@ class Fixture:
         rel = f"docs/agent_plans/changes/{name}/scope-review.md"
         self.write(rel, text)
         return rel
+
+    def answer(self, name: str, who: str = "master", ledger: str | None = "A-7", on: str = "2026-12-07",
+               body: str = "Keep the vendor order; entry A-7 covers IR fixes.", record_sha: str | None = None) -> str:
+        rec = f"docs/agent_plans/changes/{name}/scope-review.md"
+        head = [f"record_sha: {record_sha or sha12(self.read(rec).encode())}", f"answered_by: {who}", f"on: {on}"]
+        if ledger:
+            head.append(f"ledger: {ledger}")
+        rel = f"docs/agent_plans/changes/{name}/answer.md"
+        self.write(rel, "\n".join(["---", *head, "---", body]) + "\n")
+        return rel

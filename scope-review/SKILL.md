@@ -87,17 +87,41 @@ One line per governing rule, in the order given.
 - `cut`: does not pass. Take the listed parts out of the proposal and run the
   review again; a new session reads the changed proposal from scratch. Only a
   later `go` passes.
-- `ask`: passes the check; the merge agent stops until the question is
-  answered by whoever `editing-rules` (Who Answers A Rule Change) names. When
+- `ask`: passes only once the answer is recorded next to the record (Answering
+  An Ask), from whoever `editing-rules` (Who Answers A Rule Change) names. When
   the record also lists cuts, the answer says cut or keep for each.
 - `no`: does not pass.
+
+## Answering An Ask
+
+The master writes `answer.md` next to the record and commits it to the PR;
+the author never does. It is not a review record and the runner does not write
+it.
+
+```text
+---
+record_sha: <fingerprint of scope-review.md as answered>
+answered_by: human | master
+on: <YYYY-MM-DD>
+ledger: <the active entry id; only with answered_by: master>
+---
+<human: his words verbatim and where he said them; master: what it decided
+under the entry. With cuts listed: cut or keep for each.>
+```
+
+A conflict with a `sys` rule takes `answered_by: human`. A new review of the
+same proposal writes a new record, so the old answer no longer matches and the
+question is answered again. Before merging, the merge agent checks the answer
+against the human's words or, for a ledger entry, looks that entry up as
+`decision-boundary` (Delegated Execution) says.
 
 ## What The Program Checks
 
 Before merge, `docs_check.py scope`:
 
 1. a record exists when a signal requires one;
-2. the verdict passes (above);
+2. the verdict passes (above); an `ask` has an `answer.md` that matches the
+   record, with the right answerer, a date and the answer text;
 3. the proposal has not changed since the review (`proposal_sha`);
 4. every rule that governs a path the PR actually touches has a line, so a
    change that grows into new directories needs a new review;
@@ -124,4 +148,6 @@ human's decision; changing it needs the human.
 
 - Never write, edit or copy a `scope-review.md` by hand.
 - Never change a proposal after its review without running the review again.
-- Never merge on `cut` or `no`.
+- Never merge on `cut` or `no`, or on `ask` without its answer.
+- Never write `answer.md` without the human's words or an active ledger entry
+  that covers the question.
