@@ -249,6 +249,30 @@ class Numbers(DocsCheckCase):
         self.assertIn("scope: no trigger, no record needed", self.ok("scope"))
         self.assertIn("gated: nothing to stop on", self.ok("gated"))
 
+    def test_a_base_that_moved_on_does_not_fail_an_untouched_number(self) -> None:
+        self.f.branch("pr")
+        self.f.write("docs/current/note.md", "# a note\n")
+        self.f.commit("an unrelated change")
+        self.f.git("checkout", "-q", "main")
+        self.f.replace("pyproject.toml", '  "app.sources.a -> app.nodes.b",\n', "")
+        self.f.commit("another PR paid a debt")
+        self.f.mark_main()
+        self.f.git("checkout", "-q", "pr")
+        self.assertIn("numbers: ok", self.ok("numbers"))
+        self.assertIn("scope: no trigger, no record needed", self.ok("scope"))
+        self.assertIn("rule-ids: ok", self.ok("rule-ids"))
+
+    def test_a_raise_on_a_base_that_moved_on_is_still_judged_from_the_fork_point(self) -> None:
+        self.f.branch("pr")
+        self.f.replace("pyproject.toml", "ignore_imports = [\n", 'ignore_imports = [\n  "app.nodes.x -> app.api.y",\n')
+        self.f.commit("daily registration")
+        self.f.git("checkout", "-q", "main")
+        self.f.replace("pyproject.toml", '  "app.sources.a -> app.nodes.b",\n', "")
+        self.f.commit("another PR paid a debt")
+        self.f.mark_main()
+        self.f.git("checkout", "-q", "pr")
+        self.assertIn("layer_exemption_lines: 3 at origin/main, 4 now.", self.fails("numbers"))
+
     def test_raise_undeclared_then_declared(self) -> None:
         self.f.replace("pyproject.toml", "ignore_imports = [\n", 'ignore_imports = [\n  "app.nodes.x -> app.api.y",\n')
         self.f.commit("daily registration")
