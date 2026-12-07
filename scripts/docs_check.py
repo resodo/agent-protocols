@@ -166,11 +166,14 @@ class Repo:
         """Where the change started: the merge base of the base and HEAD. Everything the checks
         compare against is read here, not at the base tip, so a base that moved on after the
         branch was cut (another PR merged) cannot make an untouched number or rule look changed.
-        Falls back to the base itself when there is no common history."""
+        With no common history visible (a shallow clone) it stops: the base tip would be the wrong
+        stand-in and could hide a real change."""
         if "fork" not in self._cache:
             out = subprocess.run(["git", "merge-base", self.base, "HEAD"], cwd=self.root,
                                  capture_output=True, text=True)
-            self._cache["fork"] = out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else self.base
+            if out.returncode != 0 or not out.stdout.strip():
+                raise ConfigError(f"no merge base of {self.base} and HEAD; fetch enough history (git fetch --unshallow)")
+            self._cache["fork"] = out.stdout.strip()
         return self._cache["fork"]
 
     # git access -----------------------------------------------------------
