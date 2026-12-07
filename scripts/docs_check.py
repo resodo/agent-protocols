@@ -35,7 +35,7 @@ Subcommands:
   routes               every doc under the current-docs dir is in the root routing table
   rule-ids             no rule id at base is missing now, unless `Rules-removed:` says so
   rules-read           the commit messages account for every [review] rule on the touched paths
-  numbers              ratchet numbers do not exceed their value at base, unless `Raises:` says so
+  numbers              ratchet numbers do not exceed their value where the branch forked from base, unless `Raises:` says so
   scope                a change that hits a trigger carries a matching scope-review record;
                        an `ask` record needs answer.md next to it (scope-review, Answering An Ask)
   gated [--log FILE]   what the merge agent must stop on, and whose answer it needs
@@ -161,6 +161,18 @@ class Repo:
         self.root, self.cfg, self.base = root, cfg, base
         self._cache: dict[Any, Any] = {}
 
+    @property
+    def fork(self) -> str:
+        """Where the change started: the merge base of the base and HEAD. Everything the checks
+        compare against is read here, not at the base tip, so a base that moved on after the
+        branch was cut (another PR merged) cannot make an untouched number or rule look changed.
+        Falls back to the base itself when there is no common history."""
+        if "fork" not in self._cache:
+            out = subprocess.run(["git", "merge-base", self.base, "HEAD"], cwd=self.root,
+                                 capture_output=True, text=True)
+            self._cache["fork"] = out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else self.base
+        return self._cache["fork"]
+
     # git access -----------------------------------------------------------
     def git(self, *args: str) -> str:
         out = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
@@ -278,7 +290,7 @@ class Repo:
         whose directory the change deletes still counts."""
         paths = self.changed_any_side()
         out = self.governing(paths, only_review)
-        for rid, name in self.governing(paths, only_review, self.base).items():
+        for rid, name in self.governing(paths, only_review, self.fork).items():
             out.setdefault(rid, f"{name} at {self.base}")
         return out
 
@@ -340,7 +352,7 @@ class Repo:
         for sub in touched:
             if not path.startswith(sub.rstrip("/") + "/"):
                 continue
-            fork = self.git("merge-base", self.base, "HEAD").strip()
+            fork = self.fork
             old, new = self.gitlink(fork, sub), self.gitlink("HEAD", sub)
             if old is None and new is None:
                 continue
@@ -382,7 +394,7 @@ class Repo:
 
     def raises(self) -> list[tuple[str, int, int, bool]]:
         """(name, at base, now, declared) for every number above its value at base."""
-        before, now = self.measure(self.base), self.measure(None)
+        before, now = self.measure(self.fork), self.measure(None)
         declared = {k: (int(a), int(b)) for k, a, b in
                     re.findall(r"^Raises: (\S+) (\d+) -> (\d+) - \S", self.message(), re.M)}
         return [(k, before[k], v, declared.get(k) == (before[k], v))
@@ -395,7 +407,7 @@ class Repo:
         only deleted (it ended) is not a change: the rule is back to what was decided."""
         if "rule_changes" in self._cache:
             return self._cache["rule_changes"]
-        r0, e0 = self.parse(self.agents_files(self.base))
+        r0, e0 = self.parse(self.agents_files(self.fork))
         r1, e1 = self.parse(self.agents_files(None))
         def line(r: dict) -> tuple:
             return (r.get("text"), r.get("tag"), r.get("source"), r.get("bad"))
@@ -412,7 +424,7 @@ class Repo:
         """Ids whose line is unchanged but now sits in another AGENTS.md. A whole file that
         only moved with its directory (old file gone, new file new, same rule ids) is a
         rename, not a move."""
-        f0, f1 = self.agents_files(self.base), self.agents_files(None)
+        f0, f1 = self.agents_files(self.fork), self.agents_files(None)
         r0, r1 = self.parse(f0)[0], self.parse(f1)[0]
         w0 = {r["id"]: r["file"] for r in r0}
         w1 = {r["id"]: r["file"] for r in r1}
@@ -429,14 +441,14 @@ class Repo:
         return sorted(out)
 
     def ended_exceptions(self) -> list[str]:
-        e0 = self.parse(self.agents_files(self.base))[1]
+        e0 = self.parse(self.agents_files(self.fork))[1]
         e1 = self.parse(self.agents_files(None))[1]
         now = {(e["rule"], e["kind"], e.get("what", e.get("bad"))) for e in e1}
         return sorted(f"{e['rule']}: {e.get('what', e.get('bad'))}" for e in e0
                       if e["kind"] == "exception" and (e["rule"], e["kind"], e.get("what", e.get("bad"))) not in now)
 
     def ended_existing(self) -> list[str]:
-        e0 = self.parse(self.agents_files(self.base))[1]
+        e0 = self.parse(self.agents_files(self.fork))[1]
         e1 = self.parse(self.agents_files(None))[1]
         now = {(e["rule"], e["kind"], e.get("what", e.get("bad"))) for e in e1}
         return sorted(f"{e['rule']}: {e.get('what', e.get('bad'))[:80]}" for e in e0
@@ -605,7 +617,7 @@ def cmd_routes(repo: Repo) -> int:
 
 
 def cmd_rule_ids(repo: Repo) -> int:
-    before = {r["id"]: r["file"] for r in repo.rules(repo.base)}
+    before = {r["id"]: r["file"] for r in repo.rules(repo.fork)}
     after = {r["id"] for r in repo.rules(None)}
     removed = set(re.findall(rf"^Rules-removed: ({RULE_ID}) - \S", repo.message(), re.M))
     lost = sorted(set(before) - after - removed)
@@ -633,7 +645,7 @@ def cmd_rules_read(repo: Repo) -> int:
 
 
 def cmd_numbers(repo: Repo) -> int:
-    before, now, bad = repo.measure(repo.base), repo.measure(None), []
+    before, now, bad = repo.measure(repo.fork), repo.measure(None), []
     for key, was, value, declared in repo.raises():
         if declared:
             print(f"{key}: {was} at {repo.base}, {value} now, declared in the commit message. The merge agent will stop on it.")
