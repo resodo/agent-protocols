@@ -712,5 +712,55 @@ class PathsAndGatedMatching(DocsCheckCase):
                       self.ok("gated"))
 
 
+class Generated(DocsCheckCase):
+    SOURCE = "vendored/rules/sys.md"
+    BEGIN = ("<!-- generated from vendored/rules/sys.md; edit that file, "
+             "then run docs_check.py generated --write -->")
+    END = "<!-- /generated from vendored/rules/sys.md -->"
+    BODY = "## System rules\n\n- sys.R1 One rule. [review] (decided 2026-12-01)\n"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.f.write(self.SOURCE, self.BODY)
+        self.f.write("AGENTS.md", f"# Example repo\n\n{self.BEGIN}\n{self.BODY}{self.END}\n\n## Read routing\n")
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        cfg["generated_blocks"] = [{"target": "AGENTS.md", "source": self.SOURCE}]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
+
+    def test_identical_block_passes(self) -> None:
+        self.assertIn("generated: ok (1 blocks)", self.ok("generated"))
+
+    def test_hand_edit_of_the_copy_fails_with_its_line(self) -> None:
+        self.f.replace("AGENTS.md", "One rule.", "One rule, edited.")
+        out = self.fails("generated")
+        self.assertIn("AGENTS.md:6: the block generated from vendored/rules/sys.md differs", out)
+
+    def test_changed_source_fails_and_write_regenerates(self) -> None:
+        self.f.write(self.SOURCE, self.BODY + "- sys.R2 Another. [review] (decided 2026-12-02)\n")
+        self.assertIn("differs", self.fails("generated"))
+        self.assertIn("generated: rewrote AGENTS.md", self.ok("generated", "--write"))
+        self.assertIn("- sys.R2 Another.", self.f.read("AGENTS.md"))
+        self.assertTrue(self.f.read("AGENTS.md").endswith(f"{self.END}\n\n## Read routing\n"))
+        self.ok("generated")
+
+    def test_missing_source_or_markers_fail(self) -> None:
+        (self.f.root / self.SOURCE).unlink()
+        self.assertIn("is not here", self.fails("generated"))
+        self.f.write(self.SOURCE, self.BODY)
+        self.f.replace("AGENTS.md", self.END, "")
+        self.assertIn("found 1 begin and 0 end lines", self.fails("generated", "--write"))
+
+    def test_block_flag_replaces_the_config(self) -> None:
+        self.f.write("OTHER.md", "x\n")
+        self.assertIn("found 0 begin", self.fails("generated", "--block", f"OTHER.md={self.SOURCE}"))
+        self.assertIn("--block reads TARGET=SOURCE", self.f.check("generated", "--block", "OTHER.md")[1])
+
+    def test_no_blocks_configured_passes(self) -> None:
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        del cfg["generated_blocks"]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg) + "\n")
+        self.assertIn("generated: ok (0 blocks)", self.ok("generated"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,14 @@ rules govern it.
 `CLAUDE.md` holds no rules: it is a link to the `AGENTS.md` next to it, or the
 single line `@AGENTS.md`.
 
+A block of rules shared by several repos is written once, in one source file
+(usually in a submodule), and copied into each repo's `AGENTS.md` by
+`docs_check.py generated --write`. The copy sits between the two marker lines
+the command names; edit the source, never the copy. `docs_check.py generated`
+fails before merge when a copy differs from its source. The blocks are listed
+under `generated_blocks` in the settings file, or passed as
+`--block TARGET=SOURCE` by a repo that has not wired the docs check.
+
 ## Line Formats
 
 A rule line, parts in this order:

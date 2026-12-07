@@ -46,6 +46,11 @@ Subcommands:
   exceptions           open exception lines and existing lines
   report --range A..B  the numbers of the measuring table
   rules-for PATH...    every rule that governs PATH (root down to the nearest AGENTS.md)
+  generated [--write] [--block TARGET=SOURCE]...
+                       each generated block (config `generated_blocks`, or --block) is, between
+                       its two marker lines in TARGET, byte for byte the file SOURCE (read from
+                       the working tree, so a source in a submodule needs that submodule checked
+                       out); --write rewrites the blocks that differ instead of failing
 """
 from __future__ import annotations
 
@@ -83,6 +88,8 @@ DEFAULTS: dict[str, Any] = {
     "scope_review": {},
     # A regex for a repo name: "<repo> `path`" names a path in that repo, not checked here.
     "repo_name_pattern": None,
+    # [{"target": "AGENTS.md", "source": "<path of the one source>"}]: blocks a program copies in (`generated`).
+    "generated_blocks": [],
 }
 RATCHET_KINDS = {"file_lines", "glob_count", "regex_lines", "dirs_without_agents_md"}
 VERDICTS = ("go", "cut", "ask", "no")
@@ -842,6 +849,60 @@ def cmd_report(repo: Repo, rng: str) -> int:
     return 0
 
 
+def generated_markers(source: str) -> tuple[str, str]:
+    return (f"<!-- generated from {source}; edit that file, then run docs_check.py generated --write -->\n",
+            f"<!-- /generated from {source} -->")
+
+
+def generated_blocks(repo: Repo, blocks: list[str] | None) -> list[tuple[str, str]]:
+    if blocks:
+        pairs = [b.split("=", 1) for b in blocks]
+        if any(len(p) != 2 or not all(p) for p in pairs):
+            raise ConfigError("--block reads TARGET=SOURCE")
+        return [(t, s) for t, s in pairs]
+    specs = repo.cfg["generated_blocks"]
+    if not isinstance(specs, list) or not all(isinstance(b, dict) and b.get("target") and b.get("source") for b in specs):
+        raise ConfigError('generated_blocks is a list of {"target": ..., "source": ...}')
+    return [(b["target"], b["source"]) for b in specs]
+
+
+def cmd_generated(repo: Repo, blocks: list[str] | None, write: bool) -> int:
+    pairs = generated_blocks(repo, blocks)
+    bad, written = [], []
+    for target, source in pairs:
+        src = repo.root / source
+        if not src.is_file():
+            bad.append(f"{source}: the source of the generated block in {target} is not here. "
+                       "Check it out (in a submodule: git submodule update --init <its directory>).")
+            continue
+        body = src.read_text(encoding="utf-8")
+        body += "" if body.endswith("\n") else "\n"
+        path = repo.root / target
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        begin, end = generated_markers(source)
+        nb, ne = text.count(begin), text.count(end)
+        if nb != 1 or ne != 1 or text.index(begin) > text.index(end):
+            bad.append(f"{target}: needs one block from the line `{begin.strip()}` to the line `{end}` "
+                       f"(found {nb} begin and {ne} end lines). Put the two lines where the block goes, "
+                       "then run docs_check.py generated --write.")
+            continue
+        start, stop = text.index(begin) + len(begin), text.index(end)
+        if text[start:stop] == body:
+            continue
+        if write:
+            path.write_text(text[:start] + body + text[stop:], encoding="utf-8")
+            written.append(target)
+            continue
+        have, want = text[start:stop].splitlines(), body.splitlines()
+        line = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
+        at = text[:start].count("\n") + line + 1
+        bad.append(f"{target}:{at}: the block generated from {source} differs from that file here. "
+                   f"Do not edit the copy: edit {source}, then run docs_check.py generated --write.")
+    if written:
+        print("generated: rewrote " + ", ".join(written))
+    return emit(bad, f"generated: ok ({len(pairs)} blocks)")
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--base", default="origin/main", help="the ref to compare with (default origin/main)")
@@ -855,6 +916,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("exceptions", parents=[common])
     sub.add_parser("report", parents=[common]).add_argument("--range", required=True, help="a git range, A..B")
     sub.add_parser("rules-for", parents=[common]).add_argument("paths", nargs="+")
+    gen = sub.add_parser("generated", parents=[common])
+    gen.add_argument("--write", action="store_true", help="rewrite the blocks that differ from their source")
+    gen.add_argument("--block", action="append", metavar="TARGET=SOURCE",
+                     help="a generated block, instead of the config's generated_blocks (repeatable)")
     return parser
 
 
@@ -876,6 +941,7 @@ def main(argv: list[str] | None = None) -> int:
             "exceptions": lambda: cmd_exceptions(repo),
             "report": lambda: cmd_report(repo, args.range),
             "rules-for": lambda: cmd_rules_for(repo, args.paths),
+            "generated": lambda: cmd_generated(repo, args.block, args.write),
         }
         return commands[args.cmd]()
     except ConfigError as exc:
