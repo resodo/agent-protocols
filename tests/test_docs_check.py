@@ -194,6 +194,16 @@ class RulePaths(DocsCheckCase):
         self.f.amend("reader limit")
         self.assertIn("scope: ok", self.ok("scope"))
 
+    def test_dropping_the_mapping_still_asks_for_the_rule(self) -> None:
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        del cfg["rule_paths"]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
+        self.f.write("config/live/runtime.yaml", "reader: {limit: 3}\n")
+        self.f.proposal("reader-limit", ["config/live/runtime.yaml"])
+        rec = self.f.record("reader-limit", rules=["sys.R1", "sys.R2", "sys.R3"])
+        self.f.commit("reader limit, unmapped")
+        self.assertIn(f"{rec}: no line for ['data.R1']", self.fails("scope"))
+
     def test_an_unknown_rule_id_fails_tags(self) -> None:
         cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
         cfg["rule_paths"]["data.R9"] = ["x.yaml"]
