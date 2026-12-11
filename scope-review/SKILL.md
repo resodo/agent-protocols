@@ -57,7 +57,7 @@ scope-review/run_scope_review.py <name>
 `<name>/proposal.md` under the repo's changes directory and exits with an error
 if it is missing. It starts a fresh model session with no tools and a clean
 configuration, and gives it four things: `reviewer_prompt.md`, the
-proposal, the rules that govern the proposal's paths (from
+proposal, the rules that govern the proposal's paths and every path the branch already changes (from
 `docs_check.py rules-for`, with their rows from `docs_check.py report`), and
 the overlay's placement questions. It writes `scope-review.md` next to the
 proposal and appends the record's fingerprint to the run log (Local
