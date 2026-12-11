@@ -5,10 +5,13 @@
 
 It reads `<plans>/<changes>/<name>/proposal.md` (directories from the repo's
 docs-check config), collects the rules that govern the paths listed under the
-proposal's `## Touches` heading (the docs check's `rules-for`), adds the
-placement-questions file the config names, and gives the model exactly that
+proposal's `## Touches` heading and every path the branch already changes
+(the docs check's `rules-for`; the diff side as the docs check's `scope` step
+reads it, so the reviewer sees every rule that step will ask a line for), adds
+the placement-questions file the config names, and gives the model exactly that
 plus `reviewer_prompt.md`. The model runs from a new empty temp directory with
-the prompt on stdin, so it sees no repo. The runner then writes
+the prompt on stdin, so it sees no repo. An answer without a line for every listed
+rule is asked once more, then refused with no record. The runner then writes
 `scope-review.md` next to the proposal and appends the record's sha to the run
 log, which the merge agent passes to `docs_check.py gated --log`.
 
@@ -76,6 +79,25 @@ def touches(proposal: str) -> list[str]:
     return paths
 
 
+def rule_blocks(repo, paths: list[str], changed: list[str]) -> dict[str, list[str]]:
+    """Rule id -> its `rules-for` lines (the rule and its exception lines), for the proposal's
+    paths and the branch's changed paths at HEAD, then for the changed paths at the fork point,
+    so the reviewer sees the same rules the docs check's `scope` step asks a line for."""
+    blocks: dict[str, list[str]] = {}
+    for found in (repo.rules_for_lines(paths + changed), repo.rules_for_lines(changed, repo.fork)):
+        for _, lines in found:
+            block: list[str] = []
+            for line in lines:
+                if not line.startswith(" "):
+                    rid = line.split()[0]
+                    block = [line] if rid not in blocks else []
+                    if block:
+                        blocks[rid] = block
+                elif block and line not in block:
+                    block.append(line)
+    return blocks
+
+
 def answer_body(text: str) -> tuple[str | None, list[str]]:
     """The verdict and the lines after it, from the first `verdict:` line on."""
     lines = [l for l in text.splitlines() if l.strip() != "```"]
@@ -119,9 +141,12 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         return fail(f"{proposal_file.relative_to(root)}: no paths listed under `## Touches`")
 
-    rules: list[str] = []
-    for _, lines in repo.rules_for_lines(paths):
-        rules.extend(l for l in lines if l not in rules)
+    try:
+        changed = [p for p in repo.changed_any_side() if p not in paths]
+        blocks = rule_blocks(repo, paths, changed)
+    except dc.ConfigError as exc:
+        return fail(str(exc))
+    rules = [line for block in blocks.values() for line in block]
     sections = [PROMPT_FILE.read_text(encoding="utf-8").rstrip(),
                 "## Rules that govern the touched paths\n" + ("\n".join(rules) or "(none)")]
     placement = cfg.get("placement_questions")
@@ -153,29 +178,38 @@ def main(argv: list[str] | None = None) -> int:
         return fail(f"{log}: the run log must be outside the repo")
 
     started = dt.datetime.now(dt.timezone.utc)
-    with tempfile.TemporaryDirectory(prefix="scope-review-") as tmp_name:
-        tmp = Path(tmp_name).resolve()  # the CLI refuses a non-normalized output path
-        empty = tmp / "empty"
-        empty.mkdir()
-        output = tmp / "last-message.txt"
-        command = [a.replace("{model}", model).replace("{effort}", effort).replace("{output}", str(output))
-                   for a in template]
-        try:
-            run = subprocess.run(command, input=prompt, cwd=empty, capture_output=True, text=True,
-                                 timeout=args.timeout_sec)
-        except FileNotFoundError:
-            return fail(f"{command[0]}: command not found")
-        except subprocess.TimeoutExpired:
-            return fail(f"the reviewer did not answer within {args.timeout_sec}s")
-        if run.returncode != 0:
-            return fail(f"the reviewer command exited {run.returncode}:\n{run.stderr[-2000:]}")
-        answer = output.read_text(encoding="utf-8") if output.is_file() and output.stat().st_size else run.stdout
-    seconds = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds())
+    for attempt in (1, 2):
+        with tempfile.TemporaryDirectory(prefix="scope-review-") as tmp_name:
+            tmp = Path(tmp_name).resolve()  # the CLI refuses a non-normalized output path
+            empty = tmp / "empty"
+            empty.mkdir()
+            output = tmp / "last-message.txt"
+            command = [a.replace("{model}", model).replace("{effort}", effort).replace("{output}", str(output))
+                       for a in template]
+            try:
+                run = subprocess.run(command, input=prompt, cwd=empty, capture_output=True, text=True,
+                                     timeout=args.timeout_sec)
+            except FileNotFoundError:
+                return fail(f"{command[0]}: command not found")
+            except subprocess.TimeoutExpired:
+                return fail(f"the reviewer did not answer within {args.timeout_sec}s")
+            if run.returncode != 0:
+                return fail(f"the reviewer command exited {run.returncode}:\n{run.stderr[-2000:]}")
+            answer = output.read_text(encoding="utf-8") if output.is_file() and output.stat().st_size else run.stdout
 
-    verdict, body = answer_body(answer)
-    if verdict not in dc.VERDICTS:
+        verdict, body = answer_body(answer)
+        if verdict not in dc.VERDICTS:
+            print(answer, file=sys.stderr)
+            return fail(f"the answer has no `verdict: <{'|'.join(dc.VERDICTS)}>` line; no record written")
+        # The docs check's `scope` step wants a line per governing rule; a record without one fails there.
+        missing = sorted(set(blocks) - set(re.findall(rf"^- ({dc.RULE_ID}): \S", "\n".join(body), re.M)))
+        if not missing:
+            break
+        print(f"run_scope_review.py: attempt {attempt}: no line for {missing}", file=sys.stderr)
+    else:
         print(answer, file=sys.stderr)
-        return fail(f"the answer has no `verdict: <{'|'.join(dc.VERDICTS)}>` line; no record written")
+        return fail(f"the reviewer gave no line for {missing} twice; no record written")
+    seconds = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds())
     run_id = f"sr-{started:%Y%m%dT%H%M%SZ}-{hashlib.sha256(chr(10).join(body).encode()).hexdigest()[:4]}"
     record = "\n".join([
         "---",
