@@ -180,7 +180,8 @@ class DiffRules(RunnerCase):
         self.f.mark_main()
         self.f.git("checkout", "-q", "work")
         self.f.git("rebase", "-q", "main")
-        self.f.git("mv", "backend/app/schemas/identity_curation_packet.py", FD_MOVED)
+        self.f.git("rm", "-q", "backend/app/schemas/identity_curation_packet.py")
+        self.f.write(FD_MOVED, "class Packet: ...\n")
         rel = self.f.proposal("schemas-move", [])
         self.f.write(rel, self.f.read(rel).replace("## Touches\n\n", FD_TOUCHES))
         self.f.commit("move the packet shapes")
@@ -204,6 +205,12 @@ class DiffRules(RunnerCase):
         out = self.run_ok("schemas-move", "--dry-run")
         self.assertIn("\nfd.R1     Any change to what the processor is told or does", out)
         self.assertIn(f"<- {FD_AGENTS}", out)
+
+    def test_rules_of_a_deleted_agents_md_are_in_the_prompt(self) -> None:
+        self.f.git("rm", "-q", FD_AGENTS)
+        self.f.amend("move the packet shapes, drop the front-desk rules")
+        out = self.run_ok("schemas-move", "--dry-run")
+        self.assertIn("\nfd.R1     Any change to what the processor is told or does", out)
 
     def test_record_passes_the_docs_check(self) -> None:
         self.answers_are(["sys.R1", "sys.R2", "sys.R3", "fd.R1"])
