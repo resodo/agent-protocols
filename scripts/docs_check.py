@@ -297,12 +297,12 @@ class Repo:
             out.setdefault(rid, f"{name} at {self.base}")
         return out
 
-    def rules_for_lines(self, paths: list[str]) -> list[tuple[str, list[str]]]:
-        files = self.agents_files(None)
+    def rules_for_lines(self, paths: list[str], ref: str | None = None) -> list[tuple[str, list[str]]]:
+        files = self.agents_files(ref)
         out = []
         for path in paths:
             lines = []
-            for name in self.chain(path):
+            for name in self.chain(path, ref):
                 rs, es = self.parse({name: files.get(name, "")})
                 for r in rs:
                     if "bad" in r:

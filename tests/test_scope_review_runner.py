@@ -148,6 +148,88 @@ class Refuses(RunnerCase):
         self.assertIn("quota exhausted", err)
 
 
+# A consumer change on 2026-12-11: its proposal's Touches named the importers as `front_desk/target_operations/`
+# (not a repo path), so the reviewer was never shown the front-desk processor rule, while the docs check,
+# reading the diff, asked a line for it. The paths are the real ones from that branch.
+FD_AGENTS = "backend/app/front_desk/AGENTS.md"
+FD_MOVED = "backend/app/front_desk/target_operations/identity_curation_packet.py"
+FD_TOUCHES = """## Touches
+
+- `backend/app/schemas/identity_curation_packet.py`, `dictionary_actions.py` (moved)
+- their importers: `front_desk/target_operations/`, `front_desk/keeper/preview.py`, tests
+"""
+
+FAKE_SEQUENCE = """import json, os, sys
+output, side, answers = sys.argv[1], sys.argv[2], json.load(open(sys.argv[3]))
+calls = json.load(open(side)) if os.path.exists(side) else []
+calls.append(sys.stdin.read())
+json.dump(calls, open(side, "w"))
+open(output, "w").write(answers[min(len(calls), len(answers)) - 1])
+"""
+
+
+class DiffRules(RunnerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.f.git("stash", "-u", "-q")  # the base case's uncommitted ir-fix files stay out of this change
+        self.f.git("checkout", "-q", "main")
+        self.f.write(FD_AGENTS, "# front_desk\n\n- fd.R1 Any change to what the processor is told or does waits for "
+                                "the human's approval before merge. [review] (decided 2026-10-21)\n")
+        self.f.write("backend/app/schemas/identity_curation_packet.py", "class Packet: ...\n")
+        self.f.commit("front desk")
+        self.f.mark_main()
+        self.f.git("checkout", "-q", "work")
+        self.f.git("rebase", "-q", "main")
+        self.f.git("mv", "backend/app/schemas/identity_curation_packet.py", FD_MOVED)
+        rel = self.f.proposal("schemas-move", [])
+        self.f.write(rel, self.f.read(rel).replace("## Touches\n\n", FD_TOUCHES))
+        self.f.commit("move the packet shapes")
+        self.side = self.tmp / "calls.json"
+        self.answers = self.tmp / "answers.json"
+        self.fake.write_text(FAKE_SEQUENCE)
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        cfg["scope_review"]["command"] = [sys.executable, str(self.fake), "{output}", str(self.side), str(self.answers)]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
+        self.env = {"SCOPE_REVIEW_LOG": str(self.log)}
+        self.record = "docs/agent_plans/changes/schemas-move/scope-review.md"
+
+    def answers_are(self, *rule_lists: list[str]) -> None:
+        self.answers.write_text(json.dumps(
+            ["verdict: go\n" + "".join(f"- {r}: n/a. One sentence.\n" for r in rules) + "Owner: sys.R3\nCut: nothing\n"
+             for rules in rule_lists]))
+
+    def test_rules_of_the_changed_paths_are_in_the_prompt(self) -> None:
+        self.assertEqual(runner.touches(self.f.read("docs/agent_plans/changes/schemas-move/proposal.md"))[1],
+                         "front_desk/target_operations/")
+        out = self.run_ok("schemas-move", "--dry-run")
+        self.assertIn("\nfd.R1     Any change to what the processor is told or does", out)
+        self.assertIn(f"<- {FD_AGENTS}", out)
+
+    def test_record_passes_the_docs_check(self) -> None:
+        self.answers_are(["sys.R1", "sys.R2", "sys.R3", "fd.R1"])
+        self.run_ok("schemas-move", env=self.env)
+        self.assertIn("- fd.R1: n/a.", self.f.read(self.record))
+        self.f.commit("record\n\nRules-read:\n- sys.R1: n/a; x\n- sys.R3: n/a; x\n- fd.R1: n/a; x\n")
+        code, text = self.f.check("scope")
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("no line for", text)
+
+    def test_a_missing_line_is_asked_again(self) -> None:
+        self.answers_are(["sys.R1", "sys.R2", "sys.R3"], ["sys.R1", "sys.R2", "sys.R3", "fd.R1"])
+        code, out, err = self.f.runner("schemas-move", env=self.env)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("attempt 1: no line for ['fd.R1']", err)
+        self.assertEqual(len(json.loads(self.side.read_text())), 2)
+        self.assertIn("- fd.R1: n/a.", self.f.read(self.record))
+
+    def test_missing_twice_writes_no_record(self) -> None:
+        self.answers_are(["sys.R1", "sys.R2", "sys.R3"])
+        err = self.run_fails("schemas-move", env=self.env)
+        self.assertIn("no line for ['fd.R1'] twice; no record written", err)
+        self.assertFalse((self.f.root / self.record).exists())
+        self.assertFalse(self.log.exists())
+
+
 class DryRunAndDefaults(RunnerCase):
     def test_dry_run_calls_nothing(self) -> None:
         out = self.run_ok("ir-fix", "--dry-run", env={"SCOPE_REVIEW_MODEL": "env-model"})
