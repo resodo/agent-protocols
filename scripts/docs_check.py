@@ -90,6 +90,8 @@ DEFAULTS: dict[str, Any] = {
     "repo_name_pattern": None,
     # [{"target": "AGENTS.md", "source": "<path of the one source>"}]: blocks a program copies in (`generated`).
     "generated_blocks": [],
+    # {"<rule id>": ["<glob>", ...]}: a rule also governs these paths outside its AGENTS.md directory.
+    "rule_paths": {},
 }
 RATCHET_KINDS = {"file_lines", "glob_count", "regex_lines", "dirs_without_agents_md"}
 VERDICTS = ("go", "cut", "ask", "no")
@@ -277,14 +279,29 @@ class Repo:
         names = set(tracked)
         return [c for c in ("/".join([*parts[:i], "AGENTS.md"]) for i in range(len(parts) + 1)) if c in names]
 
+    def path_rules(self, path: str, ref: str | None = None) -> list[tuple[str, dict, list[dict]]]:
+        """(AGENTS.md, rule, its exception lines) for every rule that governs PATH at REF: the
+        rules of its AGENTS.md chain, then those config `rule_paths` extends to it."""
+        files = self.agents_files(ref)
+        out = []
+        for name in self.chain(path, ref):
+            rs, es = self.parse({name: files.get(name, "")})
+            out.extend((name, r, [e for e in es if e["rule"] == r["id"] and "bad" not in e])
+                       for r in rs if "bad" not in r)
+        mapped = {rid for rid, globs in self.cfg["rule_paths"].items() if any(glob_match(path, g) for g in globs)}
+        mapped -= {r["id"] for _, r, _ in out}
+        if mapped:
+            rs, es = self.parse(files)
+            out.extend((r["file"], r, [e for e in es if e["file"] == r["file"] and e["rule"] == r["id"] and "bad" not in e])
+                       for r in rs if r["id"] in mapped and "bad" not in r)
+        return out
+
     def governing(self, paths: list[str], only_review: bool = False, ref: str | None = None) -> dict[str, str]:
         out: dict[str, str] = {}
-        files = self.agents_files(ref)
         for path in paths:
-            for name in self.chain(path, ref):
-                for r in self.parse({name: files.get(name, "")})[0]:
-                    if "bad" not in r and (not only_review or r["tag"] == "[review]"):
-                        out[r["id"]] = name
+            for name, r, _ in self.path_rules(path, ref):
+                if not only_review or r["tag"] == "[review]":
+                    out[r["id"]] = name
         return out
 
     def touched_governing(self, only_review: bool = False) -> dict[str, str]:
@@ -298,23 +315,17 @@ class Repo:
         return out
 
     def rules_for_lines(self, paths: list[str], ref: str | None = None) -> list[tuple[str, list[str]]]:
-        files = self.agents_files(ref)
         out = []
         for path in paths:
             lines = []
-            for name in self.chain(path, ref):
-                rs, es = self.parse({name: files.get(name, "")})
-                for r in rs:
-                    if "bad" in r:
-                        continue
-                    lines.append(f"{r['id']:9} {r['text']} {r['tag']} ({r['source']})   <- {name}")
-                    for e in es:
-                        if e["rule"] == r["id"] and "bad" not in e:
-                            if e["kind"] == "existing":
-                                lines.append(f"{'':9}   existing: {e['what']}")
-                            else:
-                                lines.append(f"{'':9}   exception: {e['what']} (approved: {e['who']} {e['on']}; "
-                                             f"{e['ref']})")
+            for name, r, es in self.path_rules(path, ref):
+                lines.append(f"{r['id']:9} {r['text']} {r['tag']} ({r['source']})   <- {name}")
+                for e in es:
+                    if e["kind"] == "existing":
+                        lines.append(f"{'':9}   existing: {e['what']}")
+                    else:
+                        lines.append(f"{'':9}   exception: {e['what']} (approved: {e['who']} {e['on']}; "
+                                     f"{e['ref']})")
             out.append((path, lines))
         return out
 
@@ -553,6 +564,8 @@ def cmd_tags(repo: Repo) -> int:
                 bad.append(f"{where} {r['id']}: tagged {r['tag']}, but no check of that name exists "
                            f"(looked in {sources}, and the docs check's own checks). "
                            "Restore the check, or retag the rule [review], or delete the rule.")
+    bad.extend(f"{CONFIG_PATH} rule_paths: {rid} is in no AGENTS.md; map an existing rule or drop the entry"
+               for rid in sorted(set(repo.cfg["rule_paths"]) - set(seen)))
     for e in es:
         label = e["kind"]
         if "bad" in e:

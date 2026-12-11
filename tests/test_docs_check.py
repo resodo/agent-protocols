@@ -164,6 +164,43 @@ class RulesFor(DocsCheckCase):
         self.assertNotIn("data.R2", out)
 
 
+class RulePaths(DocsCheckCase):
+    """Config `rule_paths` extends a rule to a file outside its directory (a consumer's live
+    config file holds the processor's keys, which the processor rule governs)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        cfg["rule_paths"] = {"data.R1": ["config/live/runtime.yaml"]}
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
+        self.f.write("config/live/runtime.yaml", "reader: {}\n")
+        self.f.commit("map data.R1 to the live config")
+        self.f.mark_main()
+
+    def test_rules_for_and_governing_include_the_mapped_rule(self) -> None:
+        lines = self.ok("rules-for", "config/live/runtime.yaml").splitlines()
+        self.assertEqual([l.split()[0] for l in lines[1:]], ["sys.R1", "sys.R2", "sys.R3", "data.R1"])
+        self.assertTrue(lines[-1].endswith("<- app/sources/AGENTS.md"))
+        self.assertNotIn("data.R2", self.ok("rules-for", "config/live/runtime.yaml"))
+        self.assertNotIn("data.R1", self.ok("rules-for", "config/live/other.yaml"))
+
+    def test_scope_asks_a_line_for_the_mapped_rule(self) -> None:
+        self.f.write("config/live/runtime.yaml", "reader: {limit: 3}\n")
+        self.f.proposal("reader-limit", ["config/live/runtime.yaml"])
+        rec = self.f.record("reader-limit", rules=["sys.R1", "sys.R2", "sys.R3"])
+        self.f.commit("reader limit")
+        self.assertIn(f"{rec}: no line for ['data.R1']", self.fails("scope"))
+        self.f.record("reader-limit", rules=["sys.R1", "sys.R2", "sys.R3", "data.R1"])
+        self.f.amend("reader limit")
+        self.assertIn("scope: ok", self.ok("scope"))
+
+    def test_an_unknown_rule_id_fails_tags(self) -> None:
+        cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
+        cfg["rule_paths"]["data.R9"] = ["x.yaml"]
+        self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
+        self.assertIn("rule_paths: data.R9 is in no AGENTS.md", self.fails("tags"))
+
+
 class RuleIds(DocsCheckCase):
     def test_split_drops_an_agents_file(self) -> None:
         self.f.git("rm", "-q", "app/sources/vendor_files/AGENTS.md")
