@@ -189,7 +189,7 @@ class DiffRules(RunnerCase):
         self.answers = self.tmp / "answers.json"
         self.fake.write_text(FAKE_SEQUENCE)
         cfg = json.loads(self.f.read(".agent-protocols/docs-check.json"))
-        cfg["scope_review"]["command"] = [sys.executable, str(self.fake), "{output}", str(self.side), str(self.answers)]
+        cfg["scope_review"] = {"command": [sys.executable, str(self.fake), "{output}", str(self.side), str(self.answers)]}
         self.f.write(".agent-protocols/docs-check.json", json.dumps(cfg, indent=2) + "\n")
         self.env = {"SCOPE_REVIEW_LOG": str(self.log)}
         self.record = "docs/agent_plans/changes/schemas-move/scope-review.md"
