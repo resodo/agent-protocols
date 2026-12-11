@@ -279,6 +279,14 @@ class Repo:
         names = set(tracked)
         return [c for c in ("/".join([*parts[:i], "AGENTS.md"]) for i in range(len(parts) + 1)) if c in names]
 
+    def rule_paths(self, ref: str | None) -> dict[str, list[str]]:
+        """Config `rule_paths` at REF (the working tree's config for None), so a change that drops
+        a mapping still answers for the rule that governed the file at the fork point."""
+        if ref is None:
+            return self.cfg["rule_paths"]
+        text = self.show(ref, CONFIG_PATH)
+        return json.loads(text).get("rule_paths", {}) if text else {}
+
     def path_rules(self, path: str, ref: str | None = None) -> list[tuple[str, dict, list[dict]]]:
         """(AGENTS.md, rule, its exception lines) for every rule that governs PATH at REF: the
         rules of its AGENTS.md chain, then those config `rule_paths` extends to it."""
@@ -288,7 +296,7 @@ class Repo:
             rs, es = self.parse({name: files.get(name, "")})
             out.extend((name, r, [e for e in es if e["rule"] == r["id"] and "bad" not in e])
                        for r in rs if "bad" not in r)
-        mapped = {rid for rid, globs in self.cfg["rule_paths"].items() if any(glob_match(path, g) for g in globs)}
+        mapped = {rid for rid, globs in self.rule_paths(ref).items() if any(glob_match(path, g) for g in globs)}
         mapped -= {r["id"] for _, r, _ in out}
         if mapped:
             rs, es = self.parse(files)
