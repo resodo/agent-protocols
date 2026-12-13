@@ -234,3 +234,38 @@ None.
 #### Residual risks and validation gaps
 
 CI and the bounded live probes remain implementation gates. This read-only plan review ran no tests or probes; consumer rollout and the seven-day watch remain future completion checks.
+
+### Reviewer pass 1 (impl, codex reviewer)
+
+The human's accepted change is to use `gpt-6.3-astra` for both Codex review tiers and the scope-review default, preserving the existing effort levels and selection behavior.
+
+#### Blocking issues
+
+1. **The recorded zero-match validation is inaccurate.** Step 4 explicitly requires an empty search outside dated plans, and the implementation record at lines 159–162 claims that result. The following read-only search returns `docs/shared-development-practice.md:301`, which contains `GPT-6.3 Astra`:
+
+   ```bash
+   git grep -nE 'gpt-6-sol|gpt-6-astra|Sol|Astra' HEAD -- . ':(exclude,glob)docs/agent_plans/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_*.md'
+   ```
+
+   The same search against `origin/main` identifies the old profile references, providing a positive control. The remaining match describes the correct new model. Replace its display name with the canonical `gpt-6.3-astra` identifier and repeat the search so the accepted criterion and recorded evidence agree.
+
+#### Non-blocking issues
+
+1. The plan header still says `awaiting Plan Review` despite the resolved Plan Review threads and completed implementation record. Update the status to reflect the current stage.
+
+#### Overall judgment
+
+**Not ready for closeout** until the step 4 validation discrepancy is corrected. The full `origin/main...HEAD` diff otherwise implements the accepted profile change.
+
+| Step | Status | Evidence |
+| --- | --- | --- |
+| 1. Runner constants | Done | Both Codex constants resolve to `gpt-6.3-astra`. Efforts remain `high` and `xhigh`. The existing guard compares distinct model IDs before rejecting a normal-tier override. |
+| 2. Structured-review tests | Done | Exact matrix, documentation rows, default `-m` argument and metadata assertions use the new ID. The `gpt-9` override excludes the new default. The Claude rejection case remains, and the new Codex acceptance case distinguishes explicit model provenance from profile effort provenance. |
+| 3. Scope-review default | Done | The docstring, `DEFAULT_MODEL` and default assertion agree. Effort remains `high`, and environment and configuration overrides retain their precedence. |
+| 4. Live documentation and index | Partial | The matrix, guard guidance, shared practice and plan index are updated. Historical plans remain untouched. The required zero-match check still has one result. |
+
+#### Residual risks and validation gaps
+
+- The driver reports successful `CI` run `49107215661` on `d60d4e3`, covering 116 repo tests, 127 structured-review tests, 21 scout tests and compilation. The subsequent commit `0efec34` changes only the plan's evidence record. No tests or probes were rerun during this read-only review.
+- The three recorded probes accurately distinguish CLI acceptance from independent confirmation of the served model. The local `turn_context` records request configuration, and the ephemeral scope-review invocation leaves no session record. Review quality and allowance consumption remain unproven by these probes.
+- The worktree is clean at `0efec34` and matches its remote-tracking branch. Consumer rollout and the seven-day allowance watch remain subsequent completion obligations.
