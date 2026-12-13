@@ -46,7 +46,7 @@ When the proposal adds or changes a rule, also ask of each new or changed rule:
 - Is it in the smallest directory that holds everything it governs? Does an inner rule loosen an outer one? Loosening must be an exception under the outer rule.
 - Does each `existing:` or `exception:` line name its plan and the condition that ends it, with no review date? An `exception:` line also names who approved it.
 
-How to read the lines under a rule: an `existing:` line describes code older than the rule and the plan and condition under which it goes. Code that only stays as that line describes is not a finding; a change that adds to what the line describes is a conflict with the rule, and so is a change that keeps it past its condition. An `exception:` line is an approved loosening for new code; a change that goes beyond its terms is a conflict.
+How to read the lines under a rule: an `existing:` line describes code older than the rule and the plan and condition under which it goes. Code that only stays as that line describes is not a finding; a change that adds to what the line describes is a conflict with the rule, and so is a change that keeps it past its condition. An `exception:` line is an approved loosening for new code; a change that goes beyond its terms is a conflict. A `scope:` line is part of the rule: it says where the rule stops; read the rule with it, and a change that stays inside what the `scope:` line leaves out is not a conflict with the rule.
 
 You may say only three kinds of thing: what to delete, where to move it, which rule it conflicts with. You never propose adding anything.
 

@@ -25,7 +25,7 @@ Wired Repos).
 The program decides (`docs_check.py scope`), from four signals:
 
 1. a new proposal under `docs/agent_plans/changes/`;
-2. any rule, exception or `existing:` line changed, or a rule moved to another file;
+2. any rule, exception, `existing:` or `scope:` line changed, or a rule moved to another file;
 3. a number that may only go down goes up (`Raises:` in a commit message);
 4. a change under a directory marked incident-fixes-only.
 
