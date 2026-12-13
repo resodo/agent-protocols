@@ -110,7 +110,7 @@ EXC = re.compile(
 EXC_LIKE = re.compile(r"^\s+- exception:")
 EXISTING = re.compile(r"^\s+- existing: (?P<what>\S.*?)\s*$")
 EXISTING_LIKE = re.compile(r"^\s+- existing:")
-SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?) \((?P<source>[^)]+)\)\s*$")
+SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?) \((?P<source>[^)]*[^)\s][^)]*)\)\s*$")
 SCOPE_LIKE = re.compile(r"^\s+- scope:")
 RULE_ID = r"[a-z][a-z0-9_]*\.R\d+"
 MASTER = "the master (ledger entry) or the human"
@@ -337,8 +337,10 @@ class Repo:
             for name, r, es in self.path_rules(path, ref):
                 lines.append(f"{r['id']:9} {r['text']} {r['tag']} ({r['source']})   <- {name}")
                 for e in es:
-                    if e["kind"] in ("existing", "scope"):
-                        lines.append(f"{'':9}   {e['kind']}: {e['what']}")
+                    if e["kind"] == "existing":
+                        lines.append(f"{'':9}   existing: {e['what']}")
+                    elif e["kind"] == "scope":
+                        lines.append(f"{'':9}   scope: {e['what']} ({e['source']})")
                     else:
                         lines.append(f"{'':9}   exception: {e['what']} (approved: {e['who']} {e['on']}; "
                                      f"{e['ref']})")
@@ -446,7 +448,8 @@ class Repo:
         t0, t1 = {r["id"]: line(r) for r in r0}, {r["id"]: line(r) for r in r1}
         ids = {i for i in set(t0) | set(t1) if t0.get(i) != t1.get(i)}
         def key(e: dict) -> tuple:
-            return (e["rule"], e["kind"], e.get("what", e.get("bad")), e.get("who"), e.get("on"), e.get("ref"))
+            return (e["rule"], e["kind"], e.get("what", e.get("bad")), e.get("who"), e.get("on"), e.get("ref"),
+                    e.get("source"))
         old = {key(e) for e in e0}
         ids |= {e["rule"] for e in e1 if e["rule"] and key(e) not in old}
         new = {key(e) for e in e1}
