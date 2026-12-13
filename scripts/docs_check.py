@@ -6,13 +6,15 @@ Rule line (one line in an AGENTS.md):
 
     - <area>.R<n> <one sentence: where, what must hold> [lint: <check>] | [review] (<source>)
 
-Two kinds of line may hang under a rule (indented, directly under it). Neither
+Three kinds of line may hang under a rule (indented, directly under it). None
 carries a review date:
 
       - existing: <the plan that holds the code older than the rule, and the condition on which it is gone>
       - exception: <what> (approved: <who> <YYYY-MM-DD>; <plan or issue that ends it>)
+      - scope: <where the rule stops> (<source>)
 
 An `existing:` line covers no new code; the scope reviewer reads it with the rule.
+A `scope:` line is part of the rule: adding, changing or deleting one is a rule change.
 
 Commit-message lines (read from every commit in <base>..HEAD):
 
@@ -108,7 +110,7 @@ EXC = re.compile(
 EXC_LIKE = re.compile(r"^\s+- exception:")
 EXISTING = re.compile(r"^\s+- existing: (?P<what>\S.*?)\s*$")
 EXISTING_LIKE = re.compile(r"^\s+- existing:")
-SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?)\s*$")
+SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?) \((?P<source>[^)]+)\)\s*$")
 SCOPE_LIKE = re.compile(r"^\s+- scope:")
 RULE_ID = r"[a-z][a-z0-9_]*\.R\d+"
 MASTER = "the master (ledger entry) or the human"
@@ -430,9 +432,11 @@ class Repo:
 
     # rule changes -----------------------------------------------------------
     def rule_changes(self) -> list[str]:
-        """Ids whose rule line was added, removed or reworded, or under which an exception
-        or an `existing:` line was added or changed. An exception or existing line that is
-        only deleted (it ended) is not a change: the rule is back to what was decided."""
+        """Ids whose rule line was added, removed or reworded, under which an exception
+        or an `existing:` line was added or changed, or under which a `scope:` line was
+        added, changed or deleted. An exception or existing line that is only deleted (it
+        ended) is not a change: the rule is back to what was decided. A deleted `scope:`
+        line widens the rule, so it is one."""
         if "rule_changes" in self._cache:
             return self._cache["rule_changes"]
         r0, e0 = self.parse(self.agents_files(self.fork))
@@ -445,6 +449,8 @@ class Repo:
             return (e["rule"], e["kind"], e.get("what", e.get("bad")), e.get("who"), e.get("on"), e.get("ref"))
         old = {key(e) for e in e0}
         ids |= {e["rule"] for e in e1 if e["rule"] and key(e) not in old}
+        new = {key(e) for e in e1}
+        ids |= {e["rule"] for e in e0 if e["kind"] == "scope" and e["rule"] and key(e) not in new}
         self._cache["rule_changes"] = sorted(ids)
         return self._cache["rule_changes"]
 
@@ -585,7 +591,7 @@ def cmd_tags(repo: Repo) -> int:
         if "bad" in e:
             reads = {"exception": "`- exception: <what> (approved: <who> <date>; <plan or issue that ends it>)`, with no review date",
                      "existing": "`- existing: <the plan and the condition on which the older code is gone>`",
-                     "scope": "`- scope: <where the rule stops, with its source>`"}[label]
+                     "scope": "`- scope: <where the rule stops> (<source>)`"}[label]
             article = "a" if label == "scope" else "an"
             bad.append(f"{e['file']}:{e['line']}: {article} {label} line reads {reads}")
         elif e["rule"] is None:

@@ -489,7 +489,21 @@ class ExistingLines(DocsCheckCase):
     def test_an_empty_scope_line_is_rejected(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", "  - scope:")
         self.f.commit("empty scope")
-        self.assertIn("a scope line reads `- scope: <where the rule stops, with its source>`", self.fails("tags"))
+        self.assertIn("a scope line reads `- scope: <where the rule stops> (<source>)`", self.fails("tags"))
+
+    def test_a_scope_line_without_a_source_is_rejected(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", "  - scope: a lookup used in the turn is outside this rule")
+        self.f.commit("scope without source")
+        self.assertIn("a scope line reads `- scope: <where the rule stops> (<source>)`", self.fails("tags"))
+
+    def test_deleting_a_scope_line_is_a_rule_change(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
+        self.f.commit("sys.R1: scope line")
+        self.f.mark_main()
+        self.f.replace("AGENTS.md", SCOPE_LINE + "\n", "")
+        self.f.commit("sys.R1: scope line deleted")
+        self.assertIn("  - a rule or an exception changed (sys.R1)", self.fails("scope"))
+        self.assertIn(f"rule sys.R1 or an exception under it changed -> {HUMAN}", self.ok("gated"))
 
     def test_adding_a_scope_line_is_a_rule_change(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
