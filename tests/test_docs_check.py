@@ -473,7 +473,7 @@ class ExistingLines(DocsCheckCase):
         lines = self.ok("rules-for", INCIDENT).splitlines()
         self.assertTrue(lines[1].startswith("sys.R1 "))
         self.assertTrue(lines[2].lstrip().startswith("existing: the old fetch code"), lines[2])
-        self.assertEqual(lines[3].strip(), SCOPE_LINE.strip(), lines[3])
+        self.assertEqual(lines[3].strip(), SCOPE_LINE.strip().removeprefix("- "), lines[3])
 
     def test_a_scope_line_is_counted_apart_and_not_listed_as_an_exception(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
