@@ -81,7 +81,8 @@ second time limits stay as they are.
    `DEFAULT_MODEL`; `tests/test_scope_review_runner.py`): default model
    `gpt-6.3-astra`, effort stays `high`.
 4. Live docs: `structured-review/references/runner-operations.md` matrix row
-   and `docs/shared-development-practice.md` section 5 ("Sol for normal, Astra
+   and its override-guard paragraph (which today names Grok as the only
+   backend sharing one model across tiers; Codex now does too), and `docs/shared-development-practice.md` section 5 ("Sol for normal, Astra
    for hard" becomes one model for both tiers, tiers differ by effort). This
    plan is indexed in `docs/agent_plans/README.md`. Historical plans stay
    untouched. A `git grep` for `gpt-6-sol`, `gpt-6-astra`, `Sol` and `Astra`
@@ -109,11 +110,40 @@ second time limits stay as they are.
   to 0.177.3 or newer and repeating; anything else goes back to the human.
 - Implementation Review through this checkout's runner after CI is green;
   closeout checks docs, validation provenance and git state.
-- Handoff: consumer repos pin `scope_review.model` in their
-  `.agent-protocols/docs-check.json`; those pins and the submodule pointers
-  are updated in each consumer after this merges. User-level reviewer
-  instructions outside this repo change only with the human's approval of the
-  exact wording.
+- User-level reviewer instructions outside this repo change only with the
+  human's approval of the exact wording.
+
+## Consumer rollout (completion gate)
+
+Per `AGENTS.md` "Rollout To Consumers", this change is not done at merge:
+
+1. For every consumer that pins `external/agent-protocols`, merge a submodule
+   bump PR pointing at this change's merge commit (or a later main commit),
+   and close older open bump PRs. Before each merge, check the new pointer
+   descends from the consumer's current pointer (no backwards move).
+2. Consumers whose `.agent-protocols/docs-check.json` pins
+   `scope_review.model` to `gpt-6-sol` drop that key in the same bump PR, so
+   they follow the runner default instead of carrying a second copy of it. Any
+   overlay prose naming Sol/Astra for scope review is updated in the same PR.
+3. Running sessions and subagents update their submodule and reload the
+   protocols; the driving session tells them once the bumps merge.
+4. Completion check, recorded in the tracking issue: for each consumer,
+   `git ls-tree origin/main external/agent-protocols` is at or after the merge
+   commit, and `git grep -n gpt-6-sol origin/main -- .agent-protocols` is
+   empty.
+
+## One-week allowance watch
+
+- Owner: the driving (master) session that ordered this change.
+- Window: seven days from the merge of the first consumer bump.
+- Evidence, no new telemetry: the structured-review run metadata each review
+  already writes (outcome, error, token usage) and Codex usage-limit errors
+  reported by the review and scope-review runners.
+- Fallback trigger: any Codex usage-limit error that stops a review in the
+  window, or a review deferred because of allowance. Then the owner brings the
+  evidence to the human and proposes normal `gpt-6.2-sol` / `high` as a
+  separate change. With neither by day seven, the owner records that the
+  matrix stays.
 
 ## Risks
 
@@ -123,6 +153,11 @@ second time limits stay as they are.
   the resume fingerprint includes the runner hash.
 - Probes show the profile is accepted, not that review quality holds; that is
   judged from use.
+
+## Revisions
+
+- After Plan Review pass 1: added the override-guard paragraph to step 4, the
+  consumer rollout gate, and the executable allowance watch.
 
 ## Review Threads
 
