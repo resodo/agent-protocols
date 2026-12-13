@@ -66,8 +66,8 @@ A rule line, parts in this order:
 - Source: the incident (PR, issue or commit) or the human's decision (date).
   An inner rule that tightens an outer one names it: `(refines sys.R1; ...)`.
 
-Two kinds of line may hang under a rule, indented two spaces directly under it.
-Neither carries a review date.
+Three kinds of line may hang under a rule, indented two spaces directly under it.
+None carries a review date.
 
 An `existing:` line names the plan that holds the code older than the rule and
 the condition on which that code is gone. It covers no new code: a change that
@@ -86,6 +86,13 @@ the plan or issue that ends it:
 ```
 
 The exception ends when that plan or issue is done; the line is then deleted.
+
+A `scope:` line marks where the rule stops, as its source decided. It is part
+of the rule, has no end condition, and changes only the way the rule does:
+
+```text
+  - scope: <where the rule stops> (<source>)
+```
 
 ## The Three Questions
 

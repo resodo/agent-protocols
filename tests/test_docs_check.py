@@ -432,6 +432,9 @@ EXISTING = ("  - existing: the old fetch code is held by the fetch plan (#12) an
             "serves every source")
 
 
+SCOPE_LINE = "  - scope: a lookup used in the turn and not kept is outside this rule (human 2026-12-13)"
+
+
 class ExistingLines(DocsCheckCase):
     def with_existing_on_main(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", EXISTING)
@@ -463,6 +466,35 @@ class ExistingLines(DocsCheckCase):
         self.assertTrue(lines[1].startswith("sys.R1 "))
         self.assertTrue(lines[2].lstrip().startswith("exception: The results source"), lines[2])
         self.assertTrue(lines[3].lstrip().startswith("existing: the old fetch code"), lines[3])
+
+    def test_the_reviewer_is_given_the_scope_line_with_the_rule(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", EXISTING, SCOPE_LINE)
+        self.f.commit("existing and scope under one rule")
+        lines = self.ok("rules-for", INCIDENT).splitlines()
+        self.assertTrue(lines[1].startswith("sys.R1 "))
+        self.assertTrue(lines[2].lstrip().startswith("existing: the old fetch code"), lines[2])
+        self.assertTrue(lines[3].lstrip().startswith("scope: a lookup used in the turn"), lines[3])
+
+    def test_a_scope_line_is_counted_apart_and_not_listed_as_an_exception(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
+        self.f.commit("sys.R1: scope line")
+        self.assertIn("tags: ok (5 rules, 0 exceptions, 0 existing lines, 1 scope lines)", self.ok("tags"))
+        self.assertIn("exceptions: 0 open, existing lines: 0", self.ok("exceptions"))
+
+    def test_an_exception_after_a_scope_line_stays_under_the_rule(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE, EXC_RESULTS)
+        self.f.commit("scope then exception")
+        self.assertIn("tags: ok (5 rules, 1 exceptions, 0 existing lines, 1 scope lines)", self.ok("tags"))
+
+    def test_an_empty_scope_line_is_rejected(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", "  - scope:")
+        self.f.commit("empty scope")
+        self.assertIn("a scope line reads `- scope: <where the rule stops, with its source>`", self.fails("tags"))
+
+    def test_adding_a_scope_line_is_a_rule_change(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
+        self.f.commit("sys.R1: scope line")
+        self.assertIn("  - a rule or an exception changed (sys.R1)", self.fails("scope"))
 
     def test_adding_an_existing_line_is_a_rule_change(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", EXISTING)

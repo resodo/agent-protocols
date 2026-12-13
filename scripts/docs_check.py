@@ -108,6 +108,8 @@ EXC = re.compile(
 EXC_LIKE = re.compile(r"^\s+- exception:")
 EXISTING = re.compile(r"^\s+- existing: (?P<what>\S.*?)\s*$")
 EXISTING_LIKE = re.compile(r"^\s+- existing:")
+SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?)\s*$")
+SCOPE_LIKE = re.compile(r"^\s+- scope:")
 RULE_ID = r"[a-z][a-z0-9_]*\.R\d+"
 MASTER = "the master (ledger entry) or the human"
 HUMAN = "the human"
@@ -262,6 +264,10 @@ class Repo:
                     e = EXISTING.match(line)
                     fields = e.groupdict() if e else {"bad": line.strip()}
                     exceptions.append({"file": name, "line": no, "rule": last, "kind": "existing", **fields})
+                elif SCOPE_LIKE.match(line):
+                    e = SCOPE.match(line)
+                    fields = e.groupdict() if e else {"bad": line.strip()}
+                    exceptions.append({"file": name, "line": no, "rule": last, "kind": "scope", **fields})
                 else:
                     last = None  # an exception sits directly under its rule or another exception
         return rules, exceptions
@@ -329,8 +335,8 @@ class Repo:
             for name, r, es in self.path_rules(path, ref):
                 lines.append(f"{r['id']:9} {r['text']} {r['tag']} ({r['source']})   <- {name}")
                 for e in es:
-                    if e["kind"] == "existing":
-                        lines.append(f"{'':9}   existing: {e['what']}")
+                    if e["kind"] in ("existing", "scope"):
+                        lines.append(f"{'':9}   {e['kind']}: {e['what']}")
                     else:
                         lines.append(f"{'':9}   exception: {e['what']} (approved: {e['who']} {e['on']}; "
                                      f"{e['ref']})")
@@ -577,13 +583,19 @@ def cmd_tags(repo: Repo) -> int:
     for e in es:
         label = e["kind"]
         if "bad" in e:
-            reads = ("`- exception: <what> (approved: <who> <date>; <plan or issue that ends it>)`, with no review date"
-                     if label == "exception" else "`- existing: <the plan and the condition on which the older code is gone>`")
-            bad.append(f"{e['file']}:{e['line']}: an {label} line reads {reads}")
+            reads = {"exception": "`- exception: <what> (approved: <who> <date>; <plan or issue that ends it>)`, with no review date",
+                     "existing": "`- existing: <the plan and the condition on which the older code is gone>`",
+                     "scope": "`- scope: <where the rule stops, with its source>`"}[label]
+            article = "a" if label == "scope" else "an"
+            bad.append(f"{e['file']}:{e['line']}: {article} {label} line reads {reads}")
         elif e["rule"] is None:
-            bad.append(f"{e['file']}:{e['line']}: an {label} line sits under the rule it belongs to; no rule line above this one")
+            article = "a" if label == "scope" else "an"
+            bad.append(f"{e['file']}:{e['line']}: {article} {label} line sits under the rule it belongs to; no rule line above this one")
     n_exc = sum(1 for e in es if e["kind"] == "exception")
-    return emit(bad, f"tags: ok ({len(seen)} rules, {n_exc} exceptions, {len(es) - n_exc} existing lines)")
+    n_existing = sum(1 for e in es if e["kind"] == "existing")
+    n_scope = sum(1 for e in es if e["kind"] == "scope")
+    scopes = f", {n_scope} scope lines" if n_scope else ""
+    return emit(bad, f"tags: ok ({len(seen)} rules, {n_exc} exceptions, {n_existing} existing lines{scopes})")
 
 
 def cmd_paths(repo: Repo) -> int:
@@ -844,7 +856,7 @@ def cmd_gated(repo: Repo, log: str | None) -> int:
 
 
 def cmd_exceptions(repo: Repo) -> int:
-    es = [e for e in repo.parse(repo.agents_files(None))[1] if "bad" not in e]
+    es = [e for e in repo.parse(repo.agents_files(None))[1] if "bad" not in e and e["kind"] != "scope"]
     for e in es:
         where = f"<- {e['file']}:{e['line']}"
         if e["kind"] == "existing":
