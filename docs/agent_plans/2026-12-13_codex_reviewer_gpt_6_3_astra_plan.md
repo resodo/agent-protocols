@@ -172,7 +172,11 @@ worktree):
 | Scope-review: the runner's exact `DEFAULT_COMMAND` with the new default (`--ignore-user-config`, `--ephemeral`, read-only, tools disabled) | Exit 0 in 7 seconds; the last-message file held the exact short reply. Ephemeral, so no session record. | CLI acceptance validated; served model not independently exposed |
 
 No CLI upgrade was needed. These probes prove the profiles are accepted, not
-review quality. Tests run in the PR's CI only.
+review quality.
+
+CI on head `d60d4e3` (PR #78, `CI` run 49107215661): success. Repo script
+tests 116 OK, structured-review unit tests 127 OK, scout tests 21 OK, compile
+OK. No tests were run locally; `git diff --check` was clean.
 
 ## Revisions
 
