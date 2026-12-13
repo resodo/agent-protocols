@@ -16,7 +16,7 @@ rule is asked once more, then refused with no record. The runner then writes
 log, which the merge agent passes to `docs_check.py gated --log`.
 
 Configuration (env wins over the config's `scope_review` object):
-  SCOPE_REVIEW_MODEL   / "model"    model name (default gpt-6-sol)
+  SCOPE_REVIEW_MODEL   / "model"    model name (default gpt-6.3-astra)
   SCOPE_REVIEW_EFFORT  / "effort"   reasoning effort (default high)
   SCOPE_REVIEW_LOG     / "log"      run-log file; must be outside the repo
                          "command"  argv list; {model}, {effort}, {output} are filled in
@@ -37,7 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROMPT_FILE = HERE / "reviewer_prompt.md"
 DOCS_CHECK_FILE = HERE.parent / "scripts" / "docs_check.py"
-DEFAULT_MODEL = "gpt-6-sol"
+DEFAULT_MODEL = "gpt-6.3-astra"
 DEFAULT_EFFORT = "high"
 # Codex non-interactive, prompt on stdin (the structured-review runner's `exec -`
 # pattern). Every tool family the CLI offers is switched off (shell, code mode,

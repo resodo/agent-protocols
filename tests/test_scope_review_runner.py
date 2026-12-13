@@ -257,7 +257,7 @@ class DryRunAndDefaults(RunnerCase):
         self.assertEqual(cmd[cmd.index("--sandbox") + 1], "read-only")
         for placeholder in ("{model}", "{output}", "model_reasoning_effort={effort}"):
             self.assertIn(placeholder, cmd)
-        self.assertEqual(runner.DEFAULT_MODEL, "gpt-6-sol")
+        self.assertEqual(runner.DEFAULT_MODEL, "gpt-6.3-astra")
 
     def test_touches_parsing(self) -> None:
         text = "# P\n\n## Touches\n- `app/a.py` (the reader)\n* app/b/\n  - app/c.py\nnot a bullet\n\n## Rule changes\n- none\n"
