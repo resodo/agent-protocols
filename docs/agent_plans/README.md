@@ -18,6 +18,9 @@ responses, and closeout evidence for changes to this repo's protocols.
 
 ## Selected Historical Records
 
+- `2026-12-13_codex_reviewer_gpt_6_3_astra_plan.md` - Codex reviewer profile
+  moved to `gpt-6.3-astra` for both tiers (normal `high`, hard `xhigh`) and
+  the scope-review default model.
 - `2026-09-24_reviewer_model_refresh_plan.md` - implementation and review
   record for the accepted Claude Code, Codex, and Grok normal/hard model and
   effort profiles.
