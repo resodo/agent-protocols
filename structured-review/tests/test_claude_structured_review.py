@@ -359,8 +359,8 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
         expected = {
             ("claude", "normal"): ("claude-opus-5-5", "high"),
             ("claude", "hard"): ("claude-fable-5-1", "xhigh"),
-            ("codex", "normal"): ("gpt-6-sol", "high"),
-            ("codex", "hard"): ("gpt-6-astra", "xhigh"),
+            ("codex", "normal"): ("gpt-6.3-astra", "high"),
+            ("codex", "hard"): ("gpt-6.3-astra", "xhigh"),
             ("grok", "normal"): ("grok-4.7", "medium"),
             ("grok", "hard"): ("grok-4.7", "xhigh"),
         }
@@ -604,10 +604,7 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
         repo = self.init_target_repo()
         protocol = self.init_protocol_dir()
 
-        cases = (
-            ("claude", ["--model", "claude-fable-5-1"]),
-            ("codex", ["--codex-model", "gpt-6-astra"]),
-        )
+        cases = (("claude", ["--model", "claude-fable-5-1"]),)
         for backend, override in cases:
             with self.subTest(backend=backend):
                 with self.assertRaisesRegex(csr.RunnerError, "pinned hard-profile model"):
@@ -616,6 +613,22 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
                         protocol,
                         extra=["--reviewer-backend", backend, *override],
                     )
+
+    def test_shared_codex_model_override_is_valid_on_normal_tier(self) -> None:
+        repo = self.init_target_repo()
+        protocol = self.init_protocol_dir()
+
+        config = self.config_for(
+            repo,
+            protocol,
+            extra=["--reviewer-backend", "codex", "--review-tier", "normal", "--codex-model", "gpt-6.3-astra"],
+        )
+
+        self.assertEqual(config.selected_tier, "normal")
+        self.assertEqual(csr.active_model(config), "gpt-6.3-astra")
+        self.assertEqual(csr.active_effort(config), "high")
+        self.assertEqual(config.model_source, "explicit --codex-model")
+        self.assertEqual(config.effort_source, "profile")
 
     def test_redundant_pinned_hard_model_override_is_valid_with_hard_reason(self) -> None:
         repo = self.init_target_repo()
@@ -753,7 +766,7 @@ class ClaudeStructuredReviewTests(unittest.TestCase):
             rows,
             [
                 "| `claude` | `claude-opus-5-5` / `high` | `claude-fable-5-1` / `xhigh` |",
-                "| `codex` | `gpt-6-sol` / `high` | `gpt-6-astra` / `xhigh` |",
+                "| `codex` | `gpt-6.3-astra` / `high` | `gpt-6.3-astra` / `xhigh` |",
                 "| `grok` | `grok-4.7` / `medium` | `grok-4.7` / `xhigh` |",
             ],
         )
@@ -1324,7 +1337,7 @@ print('{"type":"content_block_delta","delta":{"type":"text_delta","text":"Quiet 
             self.assertEqual(argv[:4], ["codex", "exec", "-", "--json"])
             self.assertIn("workspace-write", argv)
             self.assertNotIn("--add-dir", argv)
-            self.assertIn("gpt-6-sol", argv)
+            self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.3-astra")
             self.assertIn("model_reasoning_effort=high", argv)
             self.assertEqual(argv[argv.index("--output-last-message") + 1], str(logs.root / "last-message.txt"))
 
@@ -1356,7 +1369,7 @@ print('{"type":"content_block_delta","delta":{"type":"text_delta","text":"Quiet 
 
         self.assertIn("gpt-9", argv)
         self.assertIn("model_reasoning_effort=medium", argv)
-        self.assertNotIn("gpt-6-sol", argv)
+        self.assertNotIn("gpt-6.3-astra", argv)
 
     def test_codex_stream_line_extracts_agent_message_and_usage(self) -> None:
         message = csr.process_codex_stream_line(
@@ -1471,7 +1484,7 @@ print('{"type":"content_block_delta","delta":{"type":"text_delta","text":"Quiet 
         self.assertEqual(result.reviewer_version, "codex-cli 0.137.0")
         metadata = json.loads(logs.metadata.read_text(encoding="utf-8"))
         self.assertEqual(metadata["backend"], "codex")
-        self.assertEqual(metadata["model"], "gpt-6-sol")
+        self.assertEqual(metadata["model"], "gpt-6.3-astra")
         self.assertEqual(metadata["effort"], "high")
         self.assertEqual(metadata["selected_tier"], "normal")
         self.assertEqual(metadata["tier_selection_source"], "legacy-auto-compatibility")

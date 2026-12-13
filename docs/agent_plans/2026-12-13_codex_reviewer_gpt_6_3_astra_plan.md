@@ -154,6 +154,26 @@ Per `AGENTS.md` "Rollout To Consumers", this change is not done at merge:
 - Probes show the profile is accepted, not that review quality holds; that is
   judged from use.
 
+## Implementation record (2026-12-13)
+
+The candidate changes the two Codex profile constants, the scope-review
+default model, the tests and live docs listed in steps 1-4, and nothing else
+about reviewer selection. A `git grep` for `gpt-6-sol`, `gpt-6-astra`, `Sol`
+and `Astra` outside dated plans is empty.
+
+Bounded live probes (2026-12-13, Codex CLI 0.177.1, short reviewer-shaped
+prompt, no repo content, 300-second limit, private output outside the
+worktree):
+
+| Profile | Observation | Outcome |
+| --- | --- | --- |
+| Codex normal: `gpt-6.3-astra` / `high` (`codex exec - --json -m ... -c model_reasoning_effort=high`) | Provider turn completed with the exact short reply. The public JSON stream has no served-model field; the local session `turn_context` recorded `gpt-6.3-astra` / `high` (request configuration, not a provider echo). | CLI acceptance validated; served model not independently exposed |
+| Codex hard: `gpt-6.3-astra` / `xhigh` | Same, `turn_context` recorded `gpt-6.3-astra` / `xhigh`. | CLI acceptance validated; served model not independently exposed |
+| Scope-review: the runner's exact `DEFAULT_COMMAND` with the new default (`--ignore-user-config`, `--ephemeral`, read-only, tools disabled) | Exit 0 in 7 seconds; the last-message file held the exact short reply. Ephemeral, so no session record. | CLI acceptance validated; served model not independently exposed |
+
+No CLI upgrade was needed. These probes prove the profiles are accepted, not
+review quality. Tests run in the PR's CI only.
+
 ## Revisions
 
 - After Plan Review pass 1: added the override-guard paragraph to step 4, the

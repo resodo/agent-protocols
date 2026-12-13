@@ -72,7 +72,7 @@ The resolved profile matrix is:
 | Reviewer backend | `normal` model / effort | `hard` model / effort |
 | --- | --- | --- |
 | `claude` | `claude-opus-5-5` / `high` | `claude-fable-5-1` / `xhigh` |
-| `codex` | `gpt-6-sol` / `high` | `gpt-6-astra` / `xhigh` |
+| `codex` | `gpt-6.3-astra` / `high` | `gpt-6.3-astra` / `xhigh` |
 | `grok` | `grok-4.7` / `medium` | `grok-4.7` / `xhigh` |
 
 The prompt, start log, and run metadata separately record selected tier,
@@ -140,7 +140,8 @@ and `--grok-effort` flags
 override only the selected backend's profile and are intended for deliberate
 exceptions. A non-hard tier cannot use those flags to select that backend's
 pinned hard-only profile model; select hard and provide `--tier-reason` instead.
-Grok shares its model across tiers, so that model is allowed for normal too.
+Codex and Grok share one model across tiers (the tiers differ only in effort),
+so that model is allowed for normal too.
 Effort overrides remain deliberate exceptions with provenance; do not use them
 to evade the rare-hard guidance.
 Repeating the pinned hard model as an override on a valid hard run is allowed.
