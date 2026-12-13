@@ -298,7 +298,7 @@ patterns instead of inventing on the spot.
 **Now**
 
 - Infra: the agent-protocols structured-review runner with Codex as the other
-  model: GPT-6.3 Astra for both tiers, `high` effort for normal difficulty and
+  model: `gpt-6.3-astra` for both tiers, `high` effort for normal difficulty and
   `xhigh` for genuinely hard work (resodo's
   standing authorisation of 2026-09-07: review calls need no per-call
   approval). Review rules as in situation 1, plus a stop condition: when three

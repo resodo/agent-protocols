@@ -1,6 +1,6 @@
 # Codex reviewer profile: GPT-6.3 Astra for both tiers
 
-Status: plan, awaiting Plan Review
+Status: implemented on PR #78; Plan Review ready (pass 2); Implementation Review in progress
 Branch: `review-model-gpt-6-3-astra`, based on `origin/main` at `3b8726e`
 Document level: plan (one PR).
 
@@ -182,6 +182,10 @@ OK. No tests were run locally; `git diff --check` was clean.
 
 - After Plan Review pass 1: added the override-guard paragraph to step 4, the
   consumer rollout gate, and the executable allowance watch.
+- After Implementation Review pass 1: `docs/shared-development-practice.md`
+  names the model by its id `gpt-6.3-astra`, so the step 4 search
+  (`git grep -nE 'gpt-6-sol|gpt-6-astra|Sol|Astra' HEAD -- . ':(exclude,glob)docs/agent_plans/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_*.md'`)
+  now returns nothing; the status line is current.
 
 ## Review Threads
 
