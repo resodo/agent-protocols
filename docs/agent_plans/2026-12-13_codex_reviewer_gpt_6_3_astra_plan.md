@@ -125,3 +125,29 @@ second time limits stay as they are.
   judged from use.
 
 ## Review Threads
+
+审查完成：计划有三个阻断问题，工作树干净；我没有运行测试。以下是供 runner 写入的完整评审记录。
+
+### Reviewer pass 1 (impl-plan, codex reviewer)
+
+The human’s accepted change is to use `gpt-6.3-astra` for both Codex review tiers and as the scope-review default, while keeping the stated effort levels.
+
+#### Blocking issues
+
+1. **Update the live guard documentation.** Step 4 names only the matrix row in `structured-review/references/runner-operations.md`. Its override guidance at lines 142–143 still singles out Grok as the backend whose model is shared across tiers. Codex will have the same behavior after this change. Include that prose in the edit so the documented guard matches the runner.
+
+2. **Make consumer rollout a completion gate.** The handoff says consumer pins and submodule pointers are “updated,” but `AGENTS.md` requires merged submodule bump PRs, closure of older bump PRs, a check that no consumer pointer moves backwards, and protocol reloads by running sessions and subagents. Add those steps and identify how completion will be checked. The pinned `scope_review.model` values also need verification in each consumer.
+
+3. **Make the one-week allowance watch executable.** The plan records the human’s requested watch and separate fallback change, but gives no owner, observation window, evidence source, or condition for deciding that the allowance cannot carry normal-tier reviews. Specify these without adding telemetry. Otherwise the post-rollout decision requires guessing.
+
+#### Non-blocking issues
+
+None. The planned matrix, argv, metadata, override, and scope-review assertions remain discriminating. Keeping the Claude negative guard case and adding a Codex shared-model positive case is consistent with the current guard implementation. The skill mounts are symlinks to `structured-review/`, so they are not separate edit targets.
+
+#### Overall judgment
+
+**Not ready for implementation** until the three plan gaps are resolved. The runner constants, tests, scope-review default, and other live model references are otherwise identified.
+
+#### Residual risks and validation gaps
+
+No tests or probes were run during this read-only review. The PR’s `CI` workflow should run the repo script tests, structured-review tests, scout tests, and compile step named in the plan. Before Implementation Review, the driver should provide the planned bounded Codex normal, Codex hard, and exact scope-review command probe results.
