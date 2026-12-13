@@ -1,6 +1,6 @@
 # Codex reviewer profile: GPT-6.3 Astra for both tiers
 
-Status: implemented on PR #78; Plan Review ready (pass 2); Implementation Review in progress
+Status: implemented on PR #78; Plan Review ready (pass 2); Implementation Review ready for closeout (pass 2); closeout done; consumer rollout and the one-week allowance watch follow the merge
 Branch: `review-model-gpt-6-3-astra`, based on `origin/main` at `3b8726e`
 Document level: plan (one PR).
 
@@ -177,6 +177,20 @@ review quality.
 CI on head `d60d4e3` (PR #78, `CI` run 49107215661): success. Repo script
 tests 116 OK, structured-review unit tests 127 OK, scout tests 21 OK, compile
 OK. No tests were run locally; `git diff --check` was clean.
+
+## Closeout (2026-12-13)
+
+- Docs: the matrix in `runner-operations.md`, its guard paragraph, the
+  shared practice section 5 and the plan index agree with the runner
+  constants; the step 4 search is empty.
+- Validation provenance: CI run 49107215661 on `d60d4e3` passed (all later
+  commits touch only Markdown and review records); probes dated 2026-12-13 on
+  Codex CLI 0.177.1; Implementation Review pass 1 and 2 ran through this
+  candidate runner on `gpt-6.3-astra` / `high` (profile source), so the normal
+  cell also ran end to end through the real argv path.
+- Git state: branch clean and pushed; nothing outside the plan's scope.
+- Handoff: merge (human/master), then the consumer rollout and the allowance
+  watch above.
 
 ## Revisions
 
