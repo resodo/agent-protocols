@@ -273,3 +273,36 @@ The human's accepted change is to use `gpt-6.3-astra` for both Codex review tier
 - The driver reports successful `CI` run `49107215661` on `d60d4e3`, covering 116 repo tests, 127 structured-review tests, 21 scout tests and compilation. The subsequent commit `0efec34` changes only the plan's evidence record. No tests or probes were rerun during this read-only review.
 - The three recorded probes accurately distinguish CLI acceptance from independent confirmation of the served model. The local `turn_context` records request configuration, and the ephemeral scope-review invocation leaves no session record. Review quality and allowance consumption remain unproven by these probes.
 - The worktree is clean at `0efec34` and matches its remote-tracking branch. Consumer rollout and the seven-day allowance watch remain subsequent completion obligations.
+
+### Reviewer pass 2 (impl, codex reviewer)
+
+The accepted change uses `gpt-6.3-astra` for both Codex review tiers and the scope-review default, preserving existing effort levels and selection behavior.
+
+#### Blocking issues
+
+None.
+
+**Resolved — Step 4 zero-match validation.** Commit `e706cac` replaces the display name in `docs/shared-development-practice.md:301` with the canonical model ID. The exact search from pass 1 finds the previous match on `HEAD^` and returns no matches on `HEAD` (exit 1). The implementation record now agrees with the repository.
+
+#### Non-blocking issues
+
+None.
+
+**Resolved — Plan status.** The header now records implementation on PR #78, completed Plan Review and Implementation Review in progress.
+
+#### Overall judgment
+
+**Ready for closeout.** Both pass-1 findings are resolved. The full `origin/main...HEAD` diff shows no regressions.
+
+| Step | Status | Evidence |
+| --- | --- | --- |
+| 1. Runner constants | Done | Both Codex tiers use `gpt-6.3-astra`, preserving `high` and `xhigh`. |
+| 2. Structured-review tests | Done | Matrix, argv, metadata and override assertions match the new profile. Claude rejection and Codex shared-model acceptance remain covered. |
+| 3. Scope-review default | Done | Default, documentation and test assertion agree. Effort and override precedence remain unchanged. |
+| 4. Live documentation and index | Done | Matrix, override guidance, practice document and plan index are current. The required search is empty with a verified positive control. |
+
+#### Residual risks and validation gaps
+
+- Driver-reported `CI` run `49107215661` passed on `d60d4e3`. Subsequent changes affect documentation only. No tests or probes were rerun during this review.
+- The recorded probes establish CLI acceptance. Served-model identity, review quality and allowance consumption remain independently unverified.
+- The worktree is clean at `e706cac` and matches its remote-tracking branch. Consumer rollout and the seven-day allowance watch remain completion obligations.
