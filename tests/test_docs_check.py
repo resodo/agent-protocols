@@ -473,7 +473,7 @@ class ExistingLines(DocsCheckCase):
         lines = self.ok("rules-for", INCIDENT).splitlines()
         self.assertTrue(lines[1].startswith("sys.R1 "))
         self.assertTrue(lines[2].lstrip().startswith("existing: the old fetch code"), lines[2])
-        self.assertTrue(lines[3].lstrip().startswith("scope: a lookup used in the turn"), lines[3])
+        self.assertEqual(lines[3].strip(), SCOPE_LINE.strip(), lines[3])
 
     def test_a_scope_line_is_counted_apart_and_not_listed_as_an_exception(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
@@ -504,6 +504,19 @@ class ExistingLines(DocsCheckCase):
         self.f.commit("sys.R1: scope line deleted")
         self.assertIn("  - a rule or an exception changed (sys.R1)", self.fails("scope"))
         self.assertIn(f"rule sys.R1 or an exception under it changed -> {HUMAN}", self.ok("gated"))
+
+    def test_changing_only_the_source_of_a_scope_line_is_a_rule_change(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
+        self.f.commit("sys.R1: scope line")
+        self.f.mark_main()
+        self.f.replace("AGENTS.md", "(human 2026-12-13)", "(#123)")
+        self.f.commit("sys.R1: scope source changed")
+        self.assertIn("  - a rule or an exception changed (sys.R1)", self.fails("scope"))
+
+    def test_a_scope_line_with_a_blank_source_is_rejected(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", "  - scope: text we own (   )")
+        self.f.commit("blank source")
+        self.assertIn("a scope line reads `- scope: <where the rule stops> (<source>)`", self.fails("tags"))
 
     def test_adding_a_scope_line_is_a_rule_change(self) -> None:
         self.f.insert_after("AGENTS.md", "- sys.R1", SCOPE_LINE)
