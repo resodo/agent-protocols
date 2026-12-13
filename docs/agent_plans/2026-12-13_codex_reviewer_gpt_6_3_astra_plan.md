@@ -186,3 +186,27 @@ None. The planned matrix, argv, metadata, override, and scope-review assertions 
 #### Residual risks and validation gaps
 
 No tests or probes were run during this read-only review. The PR’s `CI` workflow should run the repo script tests, structured-review tests, scout tests, and compile step named in the plan. Before Implementation Review, the driver should provide the planned bounded Codex normal, Codex hard, and exact scope-review command probe results.
+
+复审结论：上一轮三个阻断项均已解决，计划可以进入实施；工作树干净，本次未运行测试。
+
+### Reviewer pass 2 (impl-plan, codex reviewer)
+
+#### Blocking issues
+
+None. The three pass-one findings are resolved:
+
+1. Step 4 includes the override-guard prose for a Codex model shared across tiers.
+2. The consumer rollout section requires merged bump PRs, a backwards-pointer check, closure of older PRs, and protocol reloads. It defines a completion check.
+3. The one-week allowance watch names an owner, window, existing evidence sources, fallback trigger, and day-seven decision. It adds no telemetry mechanism.
+
+#### Non-blocking issues
+
+None.
+
+#### Overall judgment
+
+**Ready for implementation.** The changes address the three findings without expanding the mechanism beyond what they require.
+
+#### Residual risks and validation gaps
+
+CI and the bounded live probes remain implementation gates. This read-only plan review ran no tests or probes; consumer rollout and the seven-day watch remain future completion checks.
