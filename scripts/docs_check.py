@@ -47,7 +47,9 @@ Subcommands:
                        (or when the submodule's history is not here to tell)
   exceptions           open exception lines and existing lines
   report --range A..B  the numbers of the measuring table
-  rules-for PATH...    every rule that governs PATH (root down to the nearest AGENTS.md)
+  rules-for PATH...    every rule that governs PATH (root down to the nearest AGENTS.md); a
+                       malformed exception line under one of them stops it (exit 2), so a
+                       reviewer is never given the rule without its exception
   generated [--write] [--block TARGET=SOURCE]...
                        each generated block (config `generated_blocks`, or --block) is, between
                        its two marker lines in TARGET, byte for byte the file SOURCE (read from
@@ -112,6 +114,12 @@ EXISTING = re.compile(r"^\s+- existing: (?P<what>\S.*?)\s*$")
 EXISTING_LIKE = re.compile(r"^\s+- existing:")
 SCOPE = re.compile(r"^\s+- scope: (?P<what>\S.*?) \((?P<source>[^)]*[^)\s][^)]*)\)\s*$")
 SCOPE_LIKE = re.compile(r"^\s+- scope:")
+# How each line under a rule must read; the error texts quote these.
+FORMS = {
+    "exception": "`- exception: <what> (approved: <who> <date>; <plan or issue that ends it>)`, with no review date",
+    "existing": "`- existing: <the plan and the condition on which the older code is gone>`",
+    "scope": "`- scope: <where the rule stops> (<source>)`",
+}
 RULE_ID = r"[a-z][a-z0-9_]*\.R\d+"
 MASTER = "the master (ledger entry) or the human"
 HUMAN = "the human"
@@ -297,18 +305,19 @@ class Repo:
 
     def path_rules(self, path: str, ref: str | None = None) -> list[tuple[str, dict, list[dict]]]:
         """(AGENTS.md, rule, its exception lines) for every rule that governs PATH at REF: the
-        rules of its AGENTS.md chain, then those config `rule_paths` extends to it."""
+        rules of its AGENTS.md chain, then those config `rule_paths` extends to it. Malformed
+        lines under a rule come along (with `bad`); the caller decides what to do with them."""
         files = self.agents_files(ref)
         out = []
         for name in self.chain(path, ref):
             rs, es = self.parse({name: files.get(name, "")})
-            out.extend((name, r, [e for e in es if e["rule"] == r["id"] and "bad" not in e])
+            out.extend((name, r, [e for e in es if e["rule"] == r["id"]])
                        for r in rs if "bad" not in r)
         mapped = {rid for rid, globs in self.rule_paths(ref).items() if any(glob_match(path, g) for g in globs)}
         mapped -= {r["id"] for _, r, _ in out}
         if mapped:
             rs, es = self.parse(files)
-            out.extend((r["file"], r, [e for e in es if e["file"] == r["file"] and e["rule"] == r["id"] and "bad" not in e])
+            out.extend((r["file"], r, [e for e in es if e["file"] == r["file"] and e["rule"] == r["id"]])
                        for r in rs if r["id"] in mapped and "bad" not in r)
         return out
 
@@ -337,6 +346,18 @@ class Repo:
             for name, r, es in self.path_rules(path, ref):
                 lines.append(f"{r['id']:9} {r['text']} {r['tag']} ({r['source']})   <- {name}")
                 for e in es:
+                    if "bad" in e:
+                        # A malformed exception line at HEAD stops the listing: dropped quietly, the
+                        # reviewer would not see the exception and would ask for it again. At the fork
+                        # point it is skipped: a line still bad on main is bad at HEAD too (and stops
+                        # there) unless this change fixes it, and the fixing change must not be blocked
+                        # by the old copy. Malformed existing:/scope: lines are skipped as before.
+                        if e["kind"] == "exception" and ref is None:
+                            raise ConfigError(
+                                f"{e['file']}:{e['line']}: the exception line under {r['id']} is malformed, "
+                                f"so a reviewer would not see it. It must read {FORMS['exception']}. "
+                                f"The line: {e['bad']}")
+                        continue
                     if e["kind"] == "existing":
                         lines.append(f"{'':9}   existing: {e['what']}")
                     elif e["kind"] == "scope":
@@ -592,11 +613,8 @@ def cmd_tags(repo: Repo) -> int:
     for e in es:
         label = e["kind"]
         if "bad" in e:
-            reads = {"exception": "`- exception: <what> (approved: <who> <date>; <plan or issue that ends it>)`, with no review date",
-                     "existing": "`- existing: <the plan and the condition on which the older code is gone>`",
-                     "scope": "`- scope: <where the rule stops> (<source>)`"}[label]
             article = "a" if label == "scope" else "an"
-            bad.append(f"{e['file']}:{e['line']}: {article} {label} line reads {reads}")
+            bad.append(f"{e['file']}:{e['line']}: {article} {label} line reads {FORMS[label]}")
         elif e["rule"] is None:
             article = "a" if label == "scope" else "an"
             bad.append(f"{e['file']}:{e['line']}: {article} {label} line sits under the rule it belongs to; no rule line above this one")

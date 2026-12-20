@@ -24,6 +24,11 @@ SPEC.loader.exec_module(docs_check)
 MASTER = "needs the answer of the master (ledger entry) or the human"
 HUMAN = "needs the answer of the human"
 INCIDENT = "app/sources/vendor_files/reader.py"
+# A comma after the date instead of `; `: `tags` flags it, and rules-for must not drop it quietly.
+BAD_EXC = ("  - exception: Readers skip the time check for one vendor "
+           "(approved: human 2026-11-22, ledger line 5; docs/agent_plans/changes/x)")
+GOOD_EXC = ("  - exception: Readers skip the time check for one vendor "
+            "(approved: human 2026-11-22; docs/agent_plans/changes/x)")
 READ_ALL = "\n\nRules-read:\n- sys.R1: applies; no new fetch\n- sys.R3: n/a; no data set\n- data.R1: n/a; read path untouched\n"
 
 
@@ -157,6 +162,42 @@ class RulesFor(DocsCheckCase):
                       "(approved: human 2026-11-22; docs/agent_plans/changes/results-source)", lines[2])
         self.assertEqual([l.split()[0] for l in lines[3:]], ["sys.R2", "sys.R3", "data.R1", "data.R2"])
         self.assertTrue(lines[-1].endswith("<- app/sources/vendor_files/AGENTS.md"))
+
+    def test_a_malformed_exception_line_stops_rules_for_and_the_runner(self) -> None:
+        self.f.insert_after("AGENTS.md", "- sys.R1", EXC_RESULTS)
+        self.f.insert_after("app/sources/AGENTS.md", "- data.R1", BAD_EXC)
+        self.f.proposal("reader-fix", [INCIDENT])
+        self.f.commit("a comma after the date")
+        code, out = self.f.check("rules-for", INCIDENT)
+        self.assertEqual(code, 2, out)
+        self.assertIn("app/sources/AGENTS.md:4: the exception line under data.R1 is malformed, "
+                      "so a reviewer would not see it.", out)
+        self.assertIn(f"It must read {docs_check.FORMS['exception']}.", out)
+        self.assertIn(f"The line: {BAD_EXC.strip()}", out)
+        code, stdout, stderr = self.f.runner("reader-fix", "--dry-run")
+        self.assertEqual(code, 2, stdout + stderr)
+        self.assertIn("run_scope_review.py: app/sources/AGENTS.md:4: the exception line under data.R1 is malformed",
+                      stderr)
+        self.assertNotIn("## The proposal", stdout)
+        self.f.replace("app/sources/AGENTS.md", BAD_EXC, GOOD_EXC)
+        self.f.amend("the exception line fixed")
+        out = self.ok("rules-for", INCIDENT)
+        self.assertIn("exception: The results source is fetched here", out)
+        self.assertIn("exception: Readers skip the time check for one vendor "
+                      "(approved: human 2026-11-22; docs/agent_plans/changes/x)", out)
+
+    def test_a_malformed_line_fixed_by_the_change_does_not_stop_it(self) -> None:
+        """The fork point still has the malformed line; only HEAD's lines stop the listing."""
+        self.f.insert_after("app/sources/AGENTS.md", "- data.R1", BAD_EXC)
+        self.f.commit("a comma after the date, on main")
+        self.f.mark_main()
+        self.f.replace("app/sources/AGENTS.md", BAD_EXC, GOOD_EXC)
+        self.f.proposal("reader-fix", [INCIDENT])
+        self.f.commit("the exception line fixed")
+        self.assertIn("exception: Readers skip the time check", self.ok("rules-for", INCIDENT))
+        code, stdout, stderr = self.f.runner("reader-fix", "--dry-run")
+        self.assertEqual(code, 0, stdout + stderr)
+        self.assertIn("exception: Readers skip the time check", stdout)
 
     def test_directory_path(self) -> None:
         out = self.ok("rules-for", "app/sources")
